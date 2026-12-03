@@ -100,6 +100,9 @@ Medication medicationFromRow(Map<String, dynamic> row) {
     icon: iconFromDb(row['icon'] as String?),
     isDeleted: row['is_deleted'] as bool? ?? deletedAt != null,
     deletedAt: deletedAt == null ? null : formatShortDate(deletedAt),
+    isPrescription:
+        row['prescription_id'] != null || row['prescription_item_id'] != null,
+    prescriptionId: row['prescription_id']?.toString(),
   );
 }
 
