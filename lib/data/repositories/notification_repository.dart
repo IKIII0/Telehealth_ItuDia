@@ -1,91 +1,166 @@
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../models/app_notification.dart';
-import 'simulated_api.dart';
+import 'package:Telehealth/core/supabase/supabase_config.dart';
+import 'package:Telehealth/data/models/app_notification.dart';
+import 'package:Telehealth/data/repositories/auth_repository.dart';
 
-/// Repository notifikasi (data lokal per sesi aplikasi).
+/// Notifikasi pasien dari tabel `patient_notifications`.
 ///
-/// Status "sudah dibaca" disimpan di memori sehingga bertahan selama
-/// aplikasi berjalan. Sebagai [ChangeNotifier], ikon lonceng dapat
-/// menampilkan penanda hanya saat ada notifikasi belum dibaca.
+/// Tabel hanya menyimpan log pengiriman (tidak ada kolom "sudah dibaca"),
+/// jadi status baca disimpan di memori selama aplikasi berjalan. Tanpa
+/// koneksi, daftar kosong — lonceng tidak menampilkan penanda merah palsu.
 class NotificationRepository extends ChangeNotifier {
   NotificationRepository._();
   static final NotificationRepository instance = NotificationRepository._();
 
-  final List<AppNotification> _notifications = [
-    const AppNotification(
-      id: 'n1',
-      title: 'Waktunya minum Paracetamol',
-      message: 'Jadwal Siang pukul 14:00 belum ditandai diminum.',
-      time: '10 menit lalu',
-      category: NotificationCategory.medication,
-    ),
-    const AppNotification(
-      id: 'n2',
-      title: 'Dokter membalas pesan Anda',
-      message: 'dr. Rifki Al Sauqy, Sp.JP mengirim pesan baru di konsultasi.',
-      time: '35 menit lalu',
-      category: NotificationCategory.chat,
-    ),
-    const AppNotification(
-      id: 'n3',
-      title: 'Konsultasi sedang berlangsung',
-      message: 'Sesi chat dengan dr. Rifki Al Sauqy, Sp.JP masih aktif.',
-      time: '1 jam lalu',
-      category: NotificationCategory.consultation,
-      isRead: true,
-    ),
-    const AppNotification(
-      id: 'n4',
-      title: 'Stok obat hampir habis',
-      message:
-          'Amoxicillin tersisa untuk 1 hari lagi. Siapkan obat berikutnya.',
-      time: 'Kemarin',
-      category: NotificationCategory.medication,
-      isRead: true,
-    ),
-    const AppNotification(
-      id: 'n5',
-      title: 'Pengingat kontrol',
-      message: 'Jadwal kontrol Anda di RS Jantung Harapan Kita minggu depan.',
-      time: 'Kemarin',
-      category: NotificationCategory.consultation,
-      isRead: true,
-    ),
-    const AppNotification(
-      id: 'n6',
-      title: 'Pembaruan aplikasi',
-      message: 'Versi terbaru tersedia dengan perbaikan performa.',
-      time: '3 hari lalu',
-      category: NotificationCategory.system,
-      isRead: true,
-    ),
-  ];
+  final Set<String> _readIds = {};
+  List<AppNotification> _items = const [];
+  bool _loaded = false;
 
-  int get unreadCount => _notifications.where((n) => !n.isRead).length;
+  SupabaseClient? get _db =>
+      SupabaseConfig.firebaseAuthClient ?? SupabaseConfig.client;
 
-  Future<List<AppNotification>> fetchAll({bool simulateError = false}) {
-    return SimulatedApi.run(
-      () => List<AppNotification>.of(_notifications),
-      simulateError: simulateError,
+  String? get _uid => AuthRepository.instance.currentUser?.id;
+
+  List<AppNotification> get items => List.unmodifiable(_items);
+
+  int get unreadCount => _items.where((n) => !n.isRead).length;
+
+  Future<void> ensureLoaded() async {
+    if (_loaded) return;
+    await refresh();
+  }
+
+  Future<void> refresh() async {
+    final db = _db;
+    final uid = _uid;
+    if (db == null || uid == null) {
+      _items = const [];
+      _loaded = true;
+      notifyListeners();
+      return;
+    }
+
+    try {
+      final rows = await db
+          .from('patient_notifications')
+          .select()
+          .eq('patient_uid', uid)
+          .order('created_at', ascending: false)
+          .limit(50);
+      _items = rows.map(_fromRow).toList();
+    } catch (error) {
+      debugPrint('[NotificationRepository] gagal memuat notifikasi: $error');
+    }
+    _loaded = true;
+    notifyListeners();
+  }
+
+  Future<List<AppNotification>> fetchAll({bool simulateError = false}) async {
+    await refresh();
+    if (simulateError) {
+      throw StateError('Gagal memuat notifikasi.');
+    }
+    return items;
+  }
+
+  Future<void> markRead(String id) async {
+    _readIds.add(id);
+    _items = [
+      for (final item in _items)
+        item.id == id ? item.copyWith(isRead: true) : item,
+    ];
+    notifyListeners();
+
+    final db = _db;
+    if (db == null) return;
+    try {
+      await db
+          .from('patient_notifications')
+          .update({'is_read': true})
+          .eq('id', id);
+    } catch (error) {
+      debugPrint('[NotificationRepository] gagal menandai dibaca: $error');
+    }
+  }
+
+  Future<void> markAllRead() async {
+    _readIds.addAll(_items.map((item) => item.id));
+    _items = [for (final item in _items) item.copyWith(isRead: true)];
+    notifyListeners();
+
+    final db = _db;
+    final uid = _uid;
+    if (db == null || uid == null) return;
+    try {
+      await db
+          .from('patient_notifications')
+          .update({'is_read': true})
+          .eq('patient_uid', uid)
+          .eq('is_read', false);
+    } catch (error) {
+      debugPrint('[NotificationRepository] gagal menandai semua: $error');
+    }
+  }
+
+  /// Hapus satu notifikasi (dipakai saat kartu digeser).
+  Future<void> delete(String id) async {
+    _items = [
+      for (final item in _items)
+        if (item.id != id) item,
+    ];
+    notifyListeners();
+
+    final db = _db;
+    if (db == null) return;
+    try {
+      await db.from('patient_notifications').delete().eq('id', id);
+    } catch (error) {
+      debugPrint('[NotificationRepository] gagal menghapus: $error');
+    }
+  }
+
+  AppNotification _fromRow(Map<String, dynamic> row) {
+    final id = row['id'].toString();
+    final title = (row['title'] ?? '').toString();
+    return AppNotification(
+      id: id,
+      title: title,
+      message: (row['message'] ?? '').toString(),
+      time: _relativeTime(row['created_at']),
+      category: _categoryFor(title),
+      isRead: row['is_read'] == true || _readIds.contains(id),
     );
   }
 
-  Future<void> markRead(String id) {
-    return SimulatedApi.run(() {
-      final index = _notifications.indexWhere((n) => n.id == id);
-      if (index == -1) return;
-      _notifications[index] = _notifications[index].copyWith(isRead: true);
-      notifyListeners();
-    });
+  static NotificationCategory _categoryFor(String title) {
+    final text = title.toLowerCase();
+    if (text.contains('obat') || text.contains('dosis')) {
+      return NotificationCategory.medication;
+    }
+    if (text.contains('konsultasi') || text.contains('dokter')) {
+      return NotificationCategory.consultation;
+    }
+    if (text.contains('pesan') || text.contains('chat')) {
+      return NotificationCategory.chat;
+    }
+    return NotificationCategory.system;
   }
 
-  Future<void> markAllRead() {
-    return SimulatedApi.run(() {
-      for (var i = 0; i < _notifications.length; i++) {
-        _notifications[i] = _notifications[i].copyWith(isRead: true);
-      }
-      notifyListeners();
-    });
+  static String _relativeTime(Object? value) {
+    final created = DateTime.tryParse(value?.toString() ?? '')?.toLocal();
+    if (created == null) return '';
+
+    final diff = DateTime.now().difference(created);
+    if (diff.inMinutes < 1) return 'Baru saja';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} menit lalu';
+    if (diff.inHours < 24) return '${diff.inHours} jam lalu';
+    if (diff.inDays == 1) return 'Kemarin';
+    if (diff.inDays < 7) return '${diff.inDays} hari lalu';
+
+    final day = created.day.toString().padLeft(2, '0');
+    final month = created.month.toString().padLeft(2, '0');
+    return '$day/$month/${created.year}';
   }
 }
