@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:Telehealth/data/models/consultation_session.dart';
+import 'package:Telehealth/core/widgets/app_icon.dart';
 import 'package:Telehealth/data/repositories/consultation_repository.dart';
 
 /// Tab 2 – Riwayat Obat Pasien.
@@ -32,8 +33,9 @@ class _MedicationHistoryTabState extends State<MedicationHistoryTab>
   }
 
   Future<void> _load() async {
-    final records = await ConsultationRepository.instance
-        .getMedicationRecords(widget.patientId);
+    final records = await ConsultationRepository.instance.getMedicationRecords(
+      widget.patientId,
+    );
     if (!mounted) return;
     setState(() {
       _all = records;
@@ -59,6 +61,7 @@ class _MedicationHistoryTabState extends State<MedicationHistoryTab>
         // ── Obat Aktif ───────────────────────────────────────────────────────
         _SectionLabel(
           icon: Icons.medication_rounded,
+          iconAsset: 'Pengingat Obat',
           title: 'Obat Aktif',
           count: _active.length,
           color: Colors.green.shade600,
@@ -78,6 +81,7 @@ class _MedicationHistoryTabState extends State<MedicationHistoryTab>
         // ── Riwayat Obat ─────────────────────────────────────────────────────
         _SectionLabel(
           icon: Icons.history_rounded,
+          iconAsset: 'Pengingat Obat',
           title: 'Riwayat Obat',
           count: _history.length,
           color: Colors.grey.shade700,
@@ -90,8 +94,9 @@ class _MedicationHistoryTabState extends State<MedicationHistoryTab>
             color: Colors.grey.shade400,
           )
         else
-          ..._history
-              .map((m) => _MedicationCard(medication: m, isActive: false)),
+          ..._history.map(
+            (m) => _MedicationCard(medication: m, isActive: false),
+          ),
         const SizedBox(height: 8),
       ],
     );
@@ -100,10 +105,7 @@ class _MedicationHistoryTabState extends State<MedicationHistoryTab>
 
 // ── Card obat ─────────────────────────────────────────────────────────────────
 class _MedicationCard extends StatelessWidget {
-  const _MedicationCard({
-    required this.medication,
-    required this.isActive,
-  });
+  const _MedicationCard({required this.medication, required this.isActive});
 
   final PatientMedicationRecord medication;
   final bool isActive;
@@ -135,21 +137,11 @@ class _MedicationCard extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Ikon warna
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: medication.color.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                    color: medication.color.withValues(alpha: 0.25)),
-              ),
-              child: Icon(
-                Icons.medication_rounded,
-                color: medication.color,
-                size: 22,
-              ),
+            // Ikon obat (aset ilustrasi, tanpa latar placeholder).
+            AppIcon(
+              'Pengingat Obat',
+              size: 34,
+              fallback: Icons.medication_rounded,
             ),
             const SizedBox(width: 16),
             // Detail obat
@@ -174,7 +166,9 @@ class _MedicationCard extends StatelessWidget {
                       if (!isActive)
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 2),
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             color: Colors.grey.shade100,
                             borderRadius: BorderRadius.circular(8),
@@ -285,9 +279,11 @@ class _SectionLabel extends StatelessWidget {
     required this.title,
     required this.count,
     required this.color,
+    this.iconAsset,
   });
 
   final IconData icon;
+  final String? iconAsset;
   final String title;
   final int count;
   final Color color;
@@ -296,7 +292,10 @@ class _SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, size: 22, color: color),
+        if (iconAsset != null)
+          AppIcon(iconAsset!, size: 22, fallback: icon)
+        else
+          Icon(icon, size: 22, color: color),
         const SizedBox(width: 10),
         Text(
           title,
@@ -351,10 +350,7 @@ class _EmptyState extends StatelessWidget {
           const SizedBox(width: 8),
           Text(
             message,
-            style: TextStyle(
-              color: Colors.grey.shade600,
-              fontSize: 13,
-            ),
+            style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
           ),
         ],
       ),

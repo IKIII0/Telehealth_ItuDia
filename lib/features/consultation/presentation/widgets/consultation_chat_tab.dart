@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'package:Telehealth/core/widgets/app_dialogs.dart';
 import 'package:Telehealth/data/models/consultation_session.dart';
 import 'package:Telehealth/data/repositories/consultation_repository.dart';
 
@@ -146,9 +147,7 @@ class _ConsultationChatTabState extends State<ConsultationChatTab>
         _patientTyping = false;
       });
       _inputCtrl.text = text;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Pesan gagal terkirim: $e')));
+      showAppSnack(context, 'Pesan gagal terkirim: $e', success: false);
     }
   }
 

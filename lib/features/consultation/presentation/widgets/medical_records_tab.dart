@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:Telehealth/data/models/consultation_session.dart';
+import 'package:Telehealth/core/widgets/app_icon.dart';
 import 'package:Telehealth/data/repositories/consultation_repository.dart';
 
 /// Tab 1 – Riwayat Medis Pasien.
@@ -34,10 +35,12 @@ class _MedicalRecordsTabState extends State<MedicalRecordsTab>
   }
 
   Future<void> _load() async {
-    final latestFuture =
-        ConsultationRepository.instance.getLatestVitals(widget.patientId);
-    final allFuture =
-        ConsultationRepository.instance.getVitalRecords(widget.patientId);
+    final latestFuture = ConsultationRepository.instance.getLatestVitals(
+      widget.patientId,
+    );
+    final allFuture = ConsultationRepository.instance.getVitalRecords(
+      widget.patientId,
+    );
     final results = await Future.wait([latestFuture, allFuture]);
     if (!mounted) return;
     setState(() {
@@ -76,6 +79,7 @@ class _MedicalRecordsTabState extends State<MedicalRecordsTab>
         // ── Riwayat Detail per Metrik ───────────────────────────────────────
         _SectionHeader(
           icon: Icons.timeline_outlined,
+          iconAsset: 'medical history',
           title: 'Riwayat',
           trailing: _buildMetricFilter(scheme),
         ),
@@ -128,8 +132,8 @@ class _MedicalRecordsTabState extends State<MedicalRecordsTab>
         final cfg = metricConfig[metricName];
         final icon = cfg?.icon ?? Icons.show_chart;
         final color = cfg?.color ?? scheme.primary;
-        final valueLabel = cfg?.secondaryLabel(record) ??
-            '${record.value} ${record.unit}';
+        final valueLabel =
+            cfg?.secondaryLabel(record) ?? '${record.value} ${record.unit}';
         final isAbnormal = record.isAbnormal;
         final statusColor = isAbnormal
             ? (record.status == 'Kritis' ? Colors.red : Colors.orange)
@@ -173,7 +177,9 @@ class _MedicalRecordsTabState extends State<MedicalRecordsTab>
                     const Spacer(),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: statusColor.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(8),
@@ -234,9 +240,7 @@ class _MedicalRecordsTabState extends State<MedicalRecordsTab>
         ),
         items: [
           const DropdownMenuItem(value: null, child: Text('Semua')),
-          ...metrics.map(
-            (m) => DropdownMenuItem(value: m, child: Text(m)),
-          ),
+          ...metrics.map((m) => DropdownMenuItem(value: m, child: Text(m))),
         ],
         onChanged: (v) => setState(() => _selectedMetric = v),
       ),
@@ -245,8 +249,18 @@ class _MedicalRecordsTabState extends State<MedicalRecordsTab>
 
   String _formatDate(DateTime date) {
     final months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
     ];
     return '${date.day} ${months[date.month - 1]} ${date.year}';
   }
@@ -271,8 +285,18 @@ class _VitalRecordCard extends StatelessWidget {
         : '${record.value} ${record.unit}';
 
     final months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
     ];
     final dateLabel =
         '${record.date.day} ${months[record.date.month - 1]} ${record.date.year}';
@@ -328,7 +352,9 @@ class _VitalRecordCard extends StatelessWidget {
                       const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 1),
+                          horizontal: 6,
+                          vertical: 1,
+                        ),
                         decoration: BoxDecoration(
                           color: statusColor.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(6),
@@ -373,10 +399,12 @@ class _SectionHeader extends StatelessWidget {
   const _SectionHeader({
     required this.icon,
     required this.title,
+    this.iconAsset,
     this.trailing,
   });
 
   final IconData icon;
+  final String? iconAsset;
   final String title;
   final Widget? trailing;
 
@@ -384,7 +412,10 @@ class _SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, size: 22, color: Theme.of(context).colorScheme.primary),
+        if (iconAsset != null)
+          AppIcon(iconAsset!, size: 24, fallback: icon)
+        else
+          Icon(icon, size: 22, color: Theme.of(context).colorScheme.primary),
         const SizedBox(width: 10),
         Expanded(
           child: Text(

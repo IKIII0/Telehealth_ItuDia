@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:Telehealth/core/routing/app_routes.dart';
 import 'package:Telehealth/core/widgets/app_dialogs.dart';
+import 'package:Telehealth/core/widgets/app_icon.dart';
 import 'package:Telehealth/core/widgets/doctor_nav_bar.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
 import 'package:Telehealth/data/models/doctor_profile.dart';
@@ -166,12 +167,10 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
 
   // ── Header Profil Dokter ────────────────────────────────────────────────────
   Widget _buildHeader(ColorScheme scheme) {
-    final user = AuthRepository.instance.currentUser;
-    final initials = user?.initials ?? 'DR';
-
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(24, 32, 24, 36),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
@@ -182,6 +181,19 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
           ],
         ),
         borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        // Latar ilustrasi dokter. Digambar oleh BoxDecoration sehingga tidak
+        // ikut menentukan ukuran/posisi konten di atasnya.
+        image: DecorationImage(
+          image: const AssetImage('assets/icons/BG dokter'),
+          fit: BoxFit.cover,
+          alignment: Alignment.topCenter,
+          colorFilter: ColorFilter.mode(
+            Colors.white.withValues(alpha: 0.22),
+            BlendMode.dstIn,
+          ),
+          // Abaikan kegagalan muat agar header tetap tampil dengan gradient.
+          onError: (error, stackTrace) {},
+        ),
       ),
       child: Column(
         children: [
@@ -202,15 +214,8 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
                 ),
                 child: CircleAvatar(
                   radius: 52,
-                  backgroundColor: scheme.primaryContainer,
-                  child: Text(
-                    initials,
-                    style: TextStyle(
-                      fontSize: 32,
-                      fontWeight: FontWeight.bold,
-                      color: scheme.onPrimaryContainer,
-                    ),
-                  ),
+                  backgroundColor: Colors.white,
+                  child: AppIcon('Dokter', size: 84, fallback: Icons.person),
                 ),
               ),
               Positioned(
@@ -345,17 +350,8 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
         width: double.infinity,
         decoration: BoxDecoration(
           color: scheme.surface,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: scheme.outlineVariant.withValues(alpha: 0.6),
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: scheme.outlineVariant),
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(20),

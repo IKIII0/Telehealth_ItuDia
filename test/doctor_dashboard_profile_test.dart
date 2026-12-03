@@ -73,26 +73,21 @@ void main() {
         // 1. Header dokter
         expect(find.text('Portal Dokter'), findsOneWidget);
         expect(find.text('dr. Rifki Al Sauqy, Sp.JP'), findsWidgets);
-        expect(find.text('Selamat Bertugas,'), findsOneWidget);
 
         // 2. Jadwal kerja dokter
-        expect(find.text('Jadwal Kerja & Praktik Dokter'), findsOneWidget);
-        expect(find.text('Shift Praktik Hari Ini'), findsOneWidget);
-        expect(find.text('Sedang Bertugas'), findsOneWidget);
-        expect(find.text('Kapasitas Antrean Konsultasi'), findsOneWidget);
+        expect(find.text('Jadwal Praktik'), findsOneWidget);
+        expect(find.text('Praktik Hari Ini'), findsOneWidget);
+        expect(find.text('Bertugas'), findsOneWidget);
+        expect(find.text('Antrean'), findsOneWidget);
 
         // 3. Daftar permintaan konsultasi pasien
-        expect(find.text('Permintaan Konsultasi Pasien'), findsOneWidget);
+        expect(find.text('Permintaan Konsultasi'), findsOneWidget);
         expect(find.textContaining('Budi Santoso'), findsOneWidget);
         expect(find.textContaining('Siti Aminah'), findsOneWidget);
         expect(find.textContaining('Rudi Hermawan'), findsOneWidget);
 
         // 4. Jadwal sesi hari ini
-        expect(find.text('Jadwal Sesi Pasien Hari Ini'), findsOneWidget);
-
-        // 5. Aksi cepat dokter
-        expect(find.text('Aksi Cepat Dokter'), findsOneWidget);
-        expect(find.textContaining('Resep Obat'), findsOneWidget);
+        expect(find.text('Sesi Hari Ini'), findsOneWidget);
       },
     );
 
@@ -111,8 +106,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Cari tombol 'Terima Sesi' pertama (untuk Budi Santoso)
-        final terimaButtons = find.text('Terima Sesi');
+        // Cari tombol 'Terima' pertama (untuk Budi Santoso)
+        final terimaButtons = find.text('Terima');
         expect(terimaButtons, findsWidgets);
 
         await tester.tap(terimaButtons.first);

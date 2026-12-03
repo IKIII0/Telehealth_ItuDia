@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:Telehealth/data/models/consultation_session.dart';
+import 'package:Telehealth/core/widgets/app_icon.dart';
 
 /// Tab 4 – Catatan Dokter.
 ///
@@ -23,11 +24,12 @@ class DoctorNotesTab extends StatefulWidget {
     required String diagnosis,
     required String notes,
     required List<String> medications,
-  }) onSaved;
+  })
+  onSaved;
 
   /// Kirim daftar obat ke admin RS (tabel `prescriptions`). `null` berarti
   /// fitur tidak tersedia (mis. aplikasi belum terhubung ke Supabase).
-  final Future<void> Function(List<String> medications, String note)?
+  final Future<bool> Function(List<String> medications, String note)?
   onSubmitPrescription;
 
   @override
@@ -48,6 +50,9 @@ class _DoctorNotesTabState extends State<DoctorNotesTab>
   bool _saving = false;
   bool _isDirty = false;
   bool _submitting = false;
+
+  /// `true` bila resep sudah berhasil diajukan (tombol dinonaktifkan).
+  bool _prescriptionSent = false;
 
   @override
   void initState() {
@@ -94,7 +99,11 @@ class _DoctorNotesTabState extends State<DoctorNotesTab>
     if (!(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _submitting = true);
     try {
-      await submit(List.from(_medications), _notesCtrl.text.trim());
+      final sent = await submit(
+        List.from(_medications),
+        _notesCtrl.text.trim(),
+      );
+      if (sent && mounted) setState(() => _prescriptionSent = true);
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -124,7 +133,8 @@ class _DoctorNotesTabState extends State<DoctorNotesTab>
   Widget build(BuildContext context) {
     super.build(context);
     final scheme = Theme.of(context).colorScheme;
-    final isReadOnly = widget.session.status == ConsultationStatus.completed ||
+    final isReadOnly =
+        widget.session.status == ConsultationStatus.completed ||
         widget.session.status == ConsultationStatus.cancelled;
 
     return Form(
@@ -141,6 +151,7 @@ class _DoctorNotesTabState extends State<DoctorNotesTab>
           // ── Keluhan Pasien (read-only dari session) ──────────────────────
           _SectionCard(
             icon: Icons.report_problem_outlined,
+            iconAsset: 'caution',
             title: 'Keluhan Pasien',
             iconColor: Colors.orange.shade700,
             child: Container(
@@ -166,6 +177,7 @@ class _DoctorNotesTabState extends State<DoctorNotesTab>
           // ── Diagnosis ────────────────────────────────────────────────────
           _SectionCard(
             icon: Icons.medical_information_outlined,
+            iconAsset: 'diagnosis',
             title: 'Diagnosis',
             iconColor: Colors.blue.shade700,
             child: TextFormField(
@@ -191,13 +203,11 @@ class _DoctorNotesTabState extends State<DoctorNotesTab>
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide:
-                      BorderSide(color: scheme.primary, width: 1.8),
+                  borderSide: BorderSide(color: scheme.primary, width: 1.8),
                 ),
               ),
               validator: (v) {
-                if (!isReadOnly &&
-                    (v == null || v.trim().isEmpty)) {
+                if (!isReadOnly && (v == null || v.trim().isEmpty)) {
                   return 'Diagnosis tidak boleh kosong';
                 }
                 return null;
@@ -209,6 +219,7 @@ class _DoctorNotesTabState extends State<DoctorNotesTab>
           // ── Catatan Medis ────────────────────────────────────────────────
           _SectionCard(
             icon: Icons.notes_rounded,
+            iconAsset: 'notes',
             title: 'Catatan Dokter',
             iconColor: Colors.teal.shade700,
             child: TextFormField(
@@ -234,8 +245,7 @@ class _DoctorNotesTabState extends State<DoctorNotesTab>
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide:
-                      BorderSide(color: scheme.primary, width: 1.8),
+                  borderSide: BorderSide(color: scheme.primary, width: 1.8),
                 ),
               ),
             ),
@@ -245,6 +255,7 @@ class _DoctorNotesTabState extends State<DoctorNotesTab>
           // ── Resep Obat ───────────────────────────────────────────────────
           _SectionCard(
             icon: Icons.medication_liquid_outlined,
+            iconAsset: 'Pengingat Obat',
             title: 'Resep Obat',
             iconColor: Colors.purple.shade700,
             child: Column(
@@ -273,18 +284,22 @@ class _DoctorNotesTabState extends State<DoctorNotesTab>
                             ),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide:
-                                  BorderSide(color: Colors.grey.shade300),
+                              borderSide: BorderSide(
+                                color: Colors.grey.shade300,
+                              ),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
-                              borderSide:
-                                  BorderSide(color: Colors.grey.shade300),
+                              borderSide: BorderSide(
+                                color: Colors.grey.shade300,
+                              ),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(12),
                               borderSide: BorderSide(
-                                  color: scheme.primary, width: 1.8),
+                                color: scheme.primary,
+                                width: 1.8,
+                              ),
                             ),
                           ),
                         ),
@@ -347,8 +362,7 @@ class _DoctorNotesTabState extends State<DoctorNotesTab>
                       decoration: BoxDecoration(
                         color: Colors.purple.shade50,
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                            color: Colors.purple.shade100),
+                        border: Border.all(color: Colors.purple.shade100),
                       ),
                       child: Row(
                         children: [
@@ -384,7 +398,8 @@ class _DoctorNotesTabState extends State<DoctorNotesTab>
             const SizedBox(height: 16),
             OutlinedButton.icon(
               key: const Key('submit_prescription_button'),
-              onPressed: (_medications.isEmpty || _submitting)
+              onPressed:
+                  (_medications.isEmpty || _submitting || _prescriptionSent)
                   ? null
                   : _submitPrescription,
               style: OutlinedButton.styleFrom(
@@ -399,14 +414,28 @@ class _DoctorNotesTabState extends State<DoctorNotesTab>
                       height: 16,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.send_outlined, size: 18),
+                  : AppIcon(
+                      _prescriptionSent ? 'finish' : 'Pengingat Obat',
+                      size: 18,
+                      fallback: _prescriptionSent
+                          ? Icons.check_circle_outline
+                          : Icons.send_outlined,
+                    ),
               label: Text(
-                _submitting ? 'Mengirim...' : 'Serahkan Resep ke Admin',
+                _submitting
+                    ? 'Mengirim...'
+                    : (_prescriptionSent
+                          ? 'Resep Sudah Diajukan'
+                          : 'Serahkan Resep ke Admin'),
               ),
             ),
             const SizedBox(height: 6),
             Text(
-              'Resep akan muncul di halaman Verifikasi Obat admin rumah sakit.',
+              _prescriptionSent
+                  ? 'Resep sedang menunggu verifikasi admin rumah sakit. '
+                        'Perubahan resep dilakukan melalui admin.'
+                  : 'Resep akan muncul di halaman Verifikasi Obat admin '
+                        'rumah sakit.',
               style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
             ),
           ],
@@ -438,9 +467,7 @@ class _DoctorNotesTabState extends State<DoctorNotesTab>
               label: Text(
                 _saving
                     ? 'Menyimpan...'
-                    : (_isDirty
-                        ? 'Simpan Catatan'
-                        : 'Catatan Tersimpan'),
+                    : (_isDirty ? 'Simpan Catatan' : 'Catatan Tersimpan'),
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 15,
@@ -497,9 +524,14 @@ class _SectionCard extends StatelessWidget {
     required this.title,
     required this.iconColor,
     required this.child,
+    this.iconAsset,
   });
 
   final IconData icon;
+
+  /// Ikon ilustrasi (`assets/icons/<nama>.png`); bila diisi, menggantikan
+  /// ikon Material [icon].
+  final String? iconAsset;
   final String title;
   final Color iconColor;
   final Widget child;
@@ -526,7 +558,10 @@ class _SectionCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, size: 22, color: iconColor),
+              if (iconAsset != null)
+                AppIcon(iconAsset!, size: 22, fallback: icon)
+              else
+                Icon(icon, size: 22, color: iconColor),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(

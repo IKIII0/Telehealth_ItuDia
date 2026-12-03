@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:Telehealth/core/routing/app_routes.dart';
 import 'package:Telehealth/core/widgets/app_dialogs.dart';
+import 'package:Telehealth/core/widgets/app_icon.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
 import 'package:Telehealth/core/widgets/doctor_nav_bar.dart';
 import 'package:Telehealth/data/models/consultation_session.dart';
@@ -375,15 +376,8 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
               onTap: _goToProfile,
               child: CircleAvatar(
                 radius: 17,
-                backgroundColor: Colors.white24,
-                child: Text(
-                  user?.initials ?? 'DR',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                  ),
-                ),
+                backgroundColor: Colors.white,
+                child: AppIcon('Dokter', size: 26, fallback: Icons.person),
               ),
             ),
           ),
@@ -409,7 +403,8 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
               _buildSectionTitle(
                 context,
                 title: 'Jadwal Praktik',
-                actionLabel: 'Lihat Semua',
+                iconFile: 'appointment',
+                actionLabel: 'Lihat',
                 onAction: () => _showWeeklyScheduleModal(context, profile),
               ),
               const SizedBox(height: 8),
@@ -420,6 +415,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
               _buildSectionTitle(
                 context,
                 title: 'Permintaan Konsultasi',
+                iconFile: 'request',
                 badgeCount: pendingRequests.length,
               ),
               const SizedBox(height: 8),
@@ -474,14 +470,10 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
         children: [
           Row(
             children: [
-              const CircleAvatar(
-                radius: 26,
-                backgroundColor: Colors.white24,
-                child: Icon(
-                  Icons.medical_services_rounded,
-                  color: Colors.white,
-                  size: 28,
-                ),
+              const AppIcon(
+                'Dokter',
+                size: 44,
+                fallback: Icons.medical_services_rounded,
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -508,25 +500,23 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                   ],
                 ),
               ),
-              IconButton(
-                onPressed: _goToProfile,
-                tooltip: 'Buka Profil Dokter',
-                icon: const Icon(Icons.arrow_forward_ios, size: 16),
-                color: Colors.white70,
-              ),
             ],
           ),
           const Divider(color: Colors.white24, height: 24),
           // Baris Statistik Cepat
           Row(
             children: [
-              _buildStatCol('Permintaan', '$pendingCount'),
+              _buildStatCol('Permintaan', '$pendingCount', iconFile: 'request'),
               _buildStatDivider(),
-              _buildStatCol('Hari Ini', '${_confirmedAppointments.length}'),
+              _buildStatCol(
+                'Hari Ini',
+                '${_confirmedAppointments.length}',
+                iconFile: 'appointment',
+              ),
               _buildStatDivider(),
-              _buildStatCol('Selesai', '$_completedTotal'),
+              _buildStatCol('Selesai', '$_completedTotal', iconFile: 'finish'),
               _buildStatDivider(),
-              _buildStatCol('Rating', '4.9 ★'),
+              _buildStatCol('Rating', '4.9', iconFile: 'rating'),
             ],
           ),
         ],
@@ -534,10 +524,14 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
     );
   }
 
-  Widget _buildStatCol(String label, String value) {
+  Widget _buildStatCol(String label, String value, {String? iconFile}) {
     return Expanded(
       child: Column(
         children: [
+          if (iconFile != null) ...[
+            AppIcon(iconFile, size: 24),
+            const SizedBox(height: 4),
+          ],
           Text(
             value,
             style: const TextStyle(
@@ -566,70 +560,90 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
   Widget _buildSectionTitle(
     BuildContext context, {
     required String title,
+    String? iconFile,
     int? badgeCount,
     String? actionLabel,
     VoidCallback? onAction,
   }) {
+    final scheme = Theme.of(context).colorScheme;
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                      overflow: TextOverflow.ellipsis,
+              if (iconFile != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: AppIcon(iconFile, size: 18),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Flexible(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (badgeCount != null && badgeCount > 0) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.red.shade600,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '$badgeCount',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
-                  if (badgeCount != null && badgeCount > 0) ...[
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.red.shade600,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        '$badgeCount',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+                ),
+              ],
             ],
           ),
         ),
-        if (actionLabel != null && onAction != null) ...[
-          const SizedBox(width: 8),
-          InkWell(
-            onTap: onAction,
-            child: Text(
-              actionLabel,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: Theme.of(context).colorScheme.primary,
-              ),
+        if (actionLabel != null && onAction != null)
+          TextButton(
+            onPressed: onAction,
+            style: TextButton.styleFrom(
+              minimumSize: Size.zero,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  actionLabel,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.primary,
+                  ),
+                ),
+                const SizedBox(width: 2),
+                Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 14,
+                  color: scheme.primary,
+                ),
+              ],
             ),
           ),
-        ],
       ],
     );
   }
@@ -650,18 +664,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: scheme.primaryContainer.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  Icons.access_time_rounded,
-                  color: scheme.primary,
-                  size: 22,
-                ),
-              ),
+              AppIcon('appointment', size: 30),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
@@ -705,11 +708,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
           const SizedBox(height: 16),
           Row(
             children: [
-              Icon(
-                Icons.local_hospital_outlined,
-                size: 18,
-                color: Colors.grey[600],
-              ),
+              AppIcon('hospital', size: 18),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -768,17 +767,8 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
   BoxDecoration _cardDecoration(ColorScheme scheme, {Color? borderColor}) {
     return BoxDecoration(
       color: scheme.surface,
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(
-        color: borderColor ?? scheme.outlineVariant.withValues(alpha: 0.6),
-      ),
-      boxShadow: [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: 0.05),
-          blurRadius: 12,
-          offset: const Offset(0, 4),
-        ),
-      ],
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: borderColor ?? scheme.outlineVariant),
     );
   }
 
@@ -898,7 +888,6 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
     return Column(
       children: pendingRequests.map((req) {
         final isHighPriority = req.priority == 'Prioritas Tinggi';
-        final isVideo = req.method == 'Video Call';
         return Container(
           width: double.infinity,
           margin: const EdgeInsets.only(bottom: 16),
@@ -915,13 +904,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  CircleAvatar(
-                    radius: 24,
-                    backgroundColor: scheme.primaryContainer.withValues(
-                      alpha: 0.6,
-                    ),
-                    child: Icon(Icons.person, color: scheme.primary),
-                  ),
+                  AppIcon('request', size: 32, fallback: Icons.person),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -985,36 +968,10 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                 ),
               ),
               const SizedBox(height: 14),
-              Row(
-                children: [
-                  Icon(
-                    isVideo ? Icons.videocam_outlined : Icons.chat_outlined,
-                    size: 18,
-                    color: Colors.grey.shade600,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    req.method,
-                    style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
-                  ),
-                  const SizedBox(width: 16),
-                  Icon(
-                    Icons.access_time,
-                    size: 18,
-                    color: Colors.grey.shade600,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      req.requestedTime,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Colors.grey.shade700,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
+              Text(
+                '${req.method} • ${req.requestedTime}',
+                style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+                overflow: TextOverflow.ellipsis,
               ),
               const SizedBox(height: 20),
               Row(
@@ -1067,90 +1024,48 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
         separatorBuilder: (_, _) => const SizedBox(width: 12),
         itemBuilder: (context, i) {
           final apt = _confirmedAppointments[i];
-          final gradientEnd = Color.lerp(scheme.primary, Colors.black, 0.25)!;
+          final statusColor = apt.isActiveNow
+              ? const Color(0xFF2E7D32)
+              : scheme.onSurfaceVariant;
 
           return Container(
             width: 260,
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: apt.isActiveNow
-                    ? [scheme.primary, gradientEnd]
-                    : [
-                        scheme.primary.withValues(alpha: 0.85),
-                        Color.lerp(scheme.primary, Colors.black, 0.15)!,
-                      ],
-              ),
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: [
-                BoxShadow(
-                  color: scheme.primary.withValues(alpha: 0.25),
-                  blurRadius: 8,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+              color: scheme.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: scheme.outlineVariant),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    const CircleAvatar(
-                      radius: 16,
-                      backgroundColor: Colors.white24,
-                      child: Icon(Icons.person, color: Colors.white, size: 18),
-                    ),
+                    const AppIcon('Pasien', size: 30, fallback: Icons.person),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         apt.patientName,
                         style: const TextStyle(
-                          color: Colors.white,
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Icon(
-                      apt.consultationType == 'Video Call'
-                          ? Icons.videocam
-                          : Icons.chat,
-                      color: Colors.white70,
-                      size: 13,
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        apt.consultationType,
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 11,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
-                        vertical: 2,
+                        vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: apt.isActiveNow
-                            ? Colors.green.withValues(alpha: 0.3)
-                            : Colors.white24,
+                        color: statusColor.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
                         apt.statusLabel,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: statusColor,
                           fontSize: 10,
                           fontWeight: FontWeight.w600,
                         ),
@@ -1158,31 +1073,28 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 8),
+                Text(
+                  apt.consultationType,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
                 const Spacer(),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Expanded(
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.access_time,
-                            color: Colors.white70,
-                            size: 13,
-                          ),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              '${apt.date}, ${apt.time}',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
+                      child: Text(
+                        '${apt.date}, ${apt.time}',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: scheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -1197,7 +1109,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: scheme.primary.withValues(alpha: 0.08),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(

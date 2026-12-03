@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:Telehealth/core/widgets/app_dialogs.dart';
+import 'package:Telehealth/core/widgets/app_icon.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
 import 'package:Telehealth/data/models/consultation_session.dart';
 import 'package:Telehealth/data/repositories/consultation_repository.dart';
@@ -175,7 +176,10 @@ class _ConsultationSessionPageState extends State<ConsultationSessionPage>
   }
 
   /// Kirim daftar obat sesi ini ke admin rumah sakit.
-  Future<void> _submitPrescription(
+  ///
+  /// Mengembalikan `true` bila resep berhasil diserahkan, agar tab Catatan
+  /// Dokter dapat menonaktifkan tombol dan mencegah pengiriman ganda.
+  Future<bool> _submitPrescription(
     List<String> medications,
     String note,
   ) async {
@@ -185,11 +189,38 @@ class _ConsultationSessionPageState extends State<ConsultationSessionPage>
         medications: medications,
         note: note,
       );
-      if (!mounted) return;
-      showAppSnack(context, 'Resep dikirim ke admin rumah sakit.');
+      if (!mounted) return true;
+      showAppSnack(
+        context,
+        'Resep telah diteruskan ke admin rumah sakit untuk diverifikasi.',
+        title: 'Resep terkirim',
+      );
+      return true;
     } catch (error) {
-      if (!mounted) return;
-      showAppSnack(context, 'Gagal mengirim resep: $error', success: false);
+      if (!mounted) return false;
+      final raw = error.toString().toLowerCase();
+      final alreadySent =
+          raw.contains('23505') || raw.contains('sudah diserahkan');
+
+      if (alreadySent) {
+        showAppSnack(
+          context,
+          'Resep untuk sesi ini sudah diajukan sebelumnya dan sedang '
+          'menunggu verifikasi admin rumah sakit. Perubahan resep hanya dapat '
+          'dilakukan melalui admin.',
+          success: false,
+          title: 'Resep sudah diajukan',
+        );
+      } else {
+        showAppSnack(
+          context,
+          'Resep belum dapat dikirim saat ini. Periksa koneksi Anda lalu '
+          'coba lagi.',
+          success: false,
+          title: 'Pengiriman resep gagal',
+        );
+      }
+      return false;
     }
   }
 
@@ -490,11 +521,14 @@ class _ConsultationSessionPageState extends State<ConsultationSessionPage>
         ),
         unselectedLabelStyle: const TextStyle(fontSize: 12.5),
         tabs: const [
-          Tab(text: 'Percakapan'),
-          Tab(text: 'Riwayat Medis'),
-          Tab(text: 'Riwayat Obat'),
-          Tab(text: 'Kunjungan'),
-          Tab(text: 'Catatan Dokter'),
+          Tab(icon: AppIcon('chat', size: 20), text: 'Percakapan'),
+          Tab(
+            icon: AppIcon('medical history', size: 20),
+            text: 'Riwayat Medis',
+          ),
+          Tab(icon: AppIcon('Pengingat Obat', size: 20), text: 'Riwayat Obat'),
+          Tab(icon: AppIcon('visit', size: 20), text: 'Kunjungan'),
+          Tab(icon: AppIcon('notes', size: 20), text: 'Catatan Dokter'),
         ],
       ),
     );
@@ -520,7 +554,11 @@ class _ConsultationSessionPageState extends State<ConsultationSessionPage>
               onPressed: () {
                 _tabController.animateTo(4);
               },
-              icon: const Icon(Icons.edit_note_rounded, size: 18),
+              icon: const AppIcon(
+                'notes',
+                size: 18,
+                fallback: Icons.edit_note_rounded,
+              ),
               label: const Text('Tambah Catatan'),
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 12),
@@ -534,7 +572,11 @@ class _ConsultationSessionPageState extends State<ConsultationSessionPage>
           Expanded(
             child: FilledButton.icon(
               onPressed: _endSession,
-              icon: const Icon(Icons.check_circle_outline, size: 18),
+              icon: const AppIcon(
+                'finish',
+                size: 18,
+                fallback: Icons.check_circle_outline,
+              ),
               label: const Text('Selesai Sesi'),
               style: FilledButton.styleFrom(
                 backgroundColor: Colors.green.shade600,
