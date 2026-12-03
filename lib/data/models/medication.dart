@@ -31,6 +31,8 @@ class Medication {
     this.icon = Icons.medication_rounded,
     this.isDeleted = false,
     this.deletedAt,
+    this.isPrescription = false,
+    this.prescriptionId,
   });
 
   final String id;
@@ -46,6 +48,10 @@ class Medication {
   final IconData icon;
   final bool isDeleted;
   final String? deletedAt;
+
+  /// `true` bila obat berasal dari resep dokter yang sudah diverifikasi admin.
+  final bool isPrescription;
+  final String? prescriptionId;
 
   int get totalSchedules => schedules.length;
   int get takenSchedules => schedules.where((s) => s.taken).length;
@@ -63,6 +69,8 @@ class Medication {
     IconData? icon,
     bool? isDeleted,
     String? deletedAt,
+    bool? isPrescription,
+    String? prescriptionId,
   }) {
     return Medication(
       id: id,
@@ -78,6 +86,8 @@ class Medication {
       icon: icon ?? this.icon,
       isDeleted: isDeleted ?? this.isDeleted,
       deletedAt: deletedAt ?? this.deletedAt,
+      isPrescription: isPrescription ?? this.isPrescription,
+      prescriptionId: prescriptionId ?? this.prescriptionId,
     );
   }
 }
