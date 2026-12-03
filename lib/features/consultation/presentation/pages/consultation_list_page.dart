@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:Telehealth/core/routing/app_routes.dart';
+import 'package:Telehealth/core/widgets/app_icon.dart';
 import 'package:Telehealth/core/widgets/doctor_nav_bar.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
 import 'package:Telehealth/data/models/consultation_session.dart';
@@ -238,11 +239,7 @@ class _ConsultationCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
-                radius: 24,
-                backgroundColor: scheme.primaryContainer.withValues(alpha: 0.6),
-                child: Icon(Icons.person, color: scheme.primary),
-              ),
+              AppIcon('Pasien', size: 32, fallback: Icons.person),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(

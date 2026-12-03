@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:Telehealth/core/routing/app_routes.dart';
 import 'package:Telehealth/core/widgets/app_dialogs.dart';
+import 'package:Telehealth/core/widgets/app_icon.dart';
 import 'package:Telehealth/core/widgets/doctor_nav_bar.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
 import 'package:Telehealth/data/models/doctor_profile.dart';
@@ -166,9 +167,6 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
 
   // ── Header Profil Dokter ────────────────────────────────────────────────────
   Widget _buildHeader(ColorScheme scheme) {
-    final user = AuthRepository.instance.currentUser;
-    final initials = user?.initials ?? 'DR';
-
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(24, 32, 24, 36),
@@ -202,15 +200,8 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
                 ),
                 child: CircleAvatar(
                   radius: 52,
-                  backgroundColor: scheme.primaryContainer,
-                  child: Text(
-                    initials,
-                    style: TextStyle(
-                      fontSize: 32,
-                      fontWeight: FontWeight.bold,
-                      color: scheme.onPrimaryContainer,
-                    ),
-                  ),
+                  backgroundColor: Colors.white,
+                  child: AppIcon('Dokter', size: 84, fallback: Icons.person),
                 ),
               ),
               Positioned(

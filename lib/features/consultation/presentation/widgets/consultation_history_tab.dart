@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:Telehealth/data/models/consultation_session.dart';
+import 'package:Telehealth/core/widgets/app_icon.dart';
 import 'package:Telehealth/data/repositories/consultation_repository.dart';
 
 /// Tab 3 – Riwayat Konsultasi Pasien dengan Dokter Lain.
@@ -13,8 +14,7 @@ class ConsultationHistoryTab extends StatefulWidget {
   final String patientId;
 
   @override
-  State<ConsultationHistoryTab> createState() =>
-      _ConsultationHistoryTabState();
+  State<ConsultationHistoryTab> createState() => _ConsultationHistoryTabState();
 }
 
 class _ConsultationHistoryTabState extends State<ConsultationHistoryTab>
@@ -81,11 +81,7 @@ class _ConsultationHistoryTabState extends State<ConsultationHistoryTab>
       children: [
         Row(
           children: [
-            Icon(
-              Icons.history_edu_outlined,
-              size: 22,
-              color: Theme.of(context).colorScheme.primary,
-            ),
+            AppIcon('visit', size: 22, fallback: Icons.history_edu_outlined),
             const SizedBox(width: 10),
             Text(
               'Riwayat Kunjungan (${_records.length})',
@@ -141,8 +137,18 @@ class _TimelineItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
     ];
     final dateLabel =
         '${record.date.day} ${months[record.date.month - 1]} ${record.date.year}';
@@ -212,8 +218,9 @@ class _TimelineItem extends StatelessWidget {
                           children: [
                             CircleAvatar(
                               radius: 18,
-                              backgroundColor:
-                                  scheme.primary.withValues(alpha: 0.1),
+                              backgroundColor: scheme.primary.withValues(
+                                alpha: 0.1,
+                              ),
                               child: Text(
                                 _doctorInitials(record.doctorName),
                                 style: TextStyle(
@@ -330,10 +337,11 @@ class _TimelineItem extends StatelessWidget {
                             ...record.prescribedMedications.map(
                               (m) => Padding(
                                 padding: const EdgeInsets.only(
-                                    left: 8, bottom: 4),
+                                  left: 8,
+                                  bottom: 4,
+                                ),
                                 child: Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Icon(
                                       Icons.circle,
@@ -361,7 +369,8 @@ class _TimelineItem extends StatelessWidget {
                                 color: Colors.amber.shade50,
                                 borderRadius: BorderRadius.circular(8),
                                 border: Border.all(
-                                    color: Colors.amber.shade200),
+                                  color: Colors.amber.shade200,
+                                ),
                               ),
                               child: Row(
                                 children: [
@@ -409,8 +418,18 @@ class _TimelineItem extends StatelessWidget {
 
   String _formatDate(DateTime date) {
     final months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
     ];
     return '${date.day} ${months[date.month - 1]} ${date.year}';
   }
@@ -457,10 +476,7 @@ class _InfoChip extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 13, height: 1.45),
-          ),
+          Text(value, style: const TextStyle(fontSize: 13, height: 1.45)),
         ],
       ),
     );

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:Telehealth/core/routing/app_routes.dart';
 import 'package:Telehealth/core/widgets/app_dialogs.dart';
+import 'package:Telehealth/core/widgets/app_icon.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
 import 'package:Telehealth/core/widgets/doctor_nav_bar.dart';
 import 'package:Telehealth/data/models/consultation_session.dart';
@@ -375,15 +376,8 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
               onTap: _goToProfile,
               child: CircleAvatar(
                 radius: 17,
-                backgroundColor: Colors.white24,
-                child: Text(
-                  user?.initials ?? 'DR',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                  ),
-                ),
+                backgroundColor: Colors.white,
+                child: AppIcon('Dokter', size: 26, fallback: Icons.person),
               ),
             ),
           ),
@@ -409,6 +403,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
               _buildSectionTitle(
                 context,
                 title: 'Jadwal Praktik',
+                iconFile: 'appointment',
                 actionLabel: 'Lihat Semua',
                 onAction: () => _showWeeklyScheduleModal(context, profile),
               ),
@@ -420,6 +415,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
               _buildSectionTitle(
                 context,
                 title: 'Permintaan Konsultasi',
+                iconFile: 'request',
                 badgeCount: pendingRequests.length,
               ),
               const SizedBox(height: 8),
@@ -474,14 +470,10 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
         children: [
           Row(
             children: [
-              const CircleAvatar(
-                radius: 26,
-                backgroundColor: Colors.white24,
-                child: Icon(
-                  Icons.medical_services_rounded,
-                  color: Colors.white,
-                  size: 28,
-                ),
+              const AppIcon(
+                'Dokter',
+                size: 44,
+                fallback: Icons.medical_services_rounded,
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -520,13 +512,17 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
           // Baris Statistik Cepat
           Row(
             children: [
-              _buildStatCol('Permintaan', '$pendingCount'),
+              _buildStatCol('Permintaan', '$pendingCount', iconFile: 'request'),
               _buildStatDivider(),
-              _buildStatCol('Hari Ini', '${_confirmedAppointments.length}'),
+              _buildStatCol(
+                'Hari Ini',
+                '${_confirmedAppointments.length}',
+                iconFile: 'appointment',
+              ),
               _buildStatDivider(),
-              _buildStatCol('Selesai', '$_completedTotal'),
+              _buildStatCol('Selesai', '$_completedTotal', iconFile: 'finish'),
               _buildStatDivider(),
-              _buildStatCol('Rating', '4.9 ★'),
+              _buildStatCol('Rating', '4.9', iconFile: 'rating'),
             ],
           ),
         ],
@@ -534,10 +530,14 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
     );
   }
 
-  Widget _buildStatCol(String label, String value) {
+  Widget _buildStatCol(String label, String value, {String? iconFile}) {
     return Expanded(
       child: Column(
         children: [
+          if (iconFile != null) ...[
+            AppIcon(iconFile, size: 24),
+            const SizedBox(height: 4),
+          ],
           Text(
             value,
             style: const TextStyle(
@@ -566,6 +566,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
   Widget _buildSectionTitle(
     BuildContext context, {
     required String title,
+    String? iconFile,
     int? badgeCount,
     String? actionLabel,
     VoidCallback? onAction,
@@ -580,6 +581,10 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
             children: [
               Row(
                 children: [
+                  if (iconFile != null) ...[
+                    AppIcon(iconFile, size: 22),
+                    const SizedBox(width: 8),
+                  ],
                   Expanded(
                     child: Text(
                       title,
@@ -650,18 +655,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: scheme.primaryContainer.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  Icons.access_time_rounded,
-                  color: scheme.primary,
-                  size: 22,
-                ),
-              ),
+              AppIcon('appointment', size: 30),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
@@ -705,11 +699,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
           const SizedBox(height: 16),
           Row(
             children: [
-              Icon(
-                Icons.local_hospital_outlined,
-                size: 18,
-                color: Colors.grey[600],
-              ),
+              AppIcon('hospital', size: 18),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -915,13 +905,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  CircleAvatar(
-                    radius: 24,
-                    backgroundColor: scheme.primaryContainer.withValues(
-                      alpha: 0.6,
-                    ),
-                    child: Icon(Icons.person, color: scheme.primary),
-                  ),
+                  AppIcon('request', size: 32, fallback: Icons.person),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -1095,11 +1079,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
               children: [
                 Row(
                   children: [
-                    const CircleAvatar(
-                      radius: 16,
-                      backgroundColor: Colors.white24,
-                      child: Icon(Icons.person, color: Colors.white, size: 18),
-                    ),
+                    const AppIcon('Pasien', size: 30, fallback: Icons.person),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(

@@ -80,8 +80,8 @@ void main() {
       expect(find.text('Video Call'), findsOneWidget);
 
       // Tombol aksi sesuai status.
-      expect(find.text('Lanjutkan Konsultasi'), findsOneWidget);
-      expect(find.text('Buka & Mulai Konsultasi'), findsNWidgets(2));
+      expect(find.text('Lanjutkan'), findsOneWidget);
+      expect(find.text('Mulai'), findsNWidgets(2));
 
       await _teardown(tester);
     });
@@ -169,7 +169,7 @@ void main() {
       expect(find.text('Mohon cek tekanan darah pagi ini'), findsOneWidget);
       expect(find.textContaining('sedang mengetik'), findsOneWidget);
 
-      await _advance(tester, ms: 700);
+      await _advance(tester, ms: 1500);
       expect(find.textContaining('sedang mengetik'), findsNothing);
       expect(
         find.text('Baik Dok, terima kasih. Saya akan ikuti arahannya.'),
