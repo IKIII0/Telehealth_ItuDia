@@ -137,10 +137,10 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
 
     if (conversation == null) {
       return Scaffold(
-        backgroundColor: const Color(0xFFF5F7FA),
+        backgroundColor: scheme.surface,
         appBar: AppBar(
           backgroundColor: scheme.primary,
-          foregroundColor: Colors.white,
+          foregroundColor: scheme.onPrimary,
           title: const Text('Percakapan'),
         ),
         body: _buildBody(scheme),
@@ -148,12 +148,18 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
+      backgroundColor: scheme.surface,
       appBar: AppBar(
         backgroundColor: scheme.primary,
+        foregroundColor: scheme.onPrimary,
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        scrolledUnderElevation: 0,
+        iconTheme: IconThemeData(color: scheme.onPrimary),
+        toolbarHeight: 68,
         titleSpacing: 0,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(bottom: Radius.circular(20)),
+        ),
         actions: [
           IconButton(
             tooltip: 'Catatan medis',
@@ -161,11 +167,12 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
             onPressed: () =>
                 context.pushNamed(AppRoutes.patientMedicalRecordsName),
           ),
+          const SizedBox(width: 4),
         ],
         title: Row(
           children: [
             _HeaderAvatar(conversation: conversation),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -175,13 +182,14 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
                     conversation.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      height: 1.2,
+                      color: scheme.onPrimary,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 3),
                   Row(
                     children: [
                       Container(
@@ -189,18 +197,21 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
                         height: 7,
                         decoration: BoxDecoration(
                           color: conversation.isOnline
-                              ? Colors.greenAccent
-                              : Colors.white54,
+                              ? scheme.onPrimary
+                              : scheme.onPrimary.withValues(alpha: 0.45),
                           shape: BoxShape.circle,
                         ),
                       ),
-                      const SizedBox(width: 5),
-                      Text(
-                        '${conversation.role} • '
-                        '${conversation.isOnline ? 'Online' : 'Offline'}',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: Colors.white70,
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          conversation.isOnline ? 'Online' : 'Offline',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: scheme.onPrimary.withValues(alpha: 0.72),
+                          ),
                         ),
                       ),
                     ],
@@ -253,14 +264,8 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
         decoration: BoxDecoration(
-          color: Colors.white,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.1),
-              blurRadius: 8,
-              offset: const Offset(0, -2),
-            ),
-          ],
+          color: scheme.surface,
+          border: Border(top: BorderSide(color: scheme.outlineVariant)),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -280,18 +285,20 @@ class _ChatRoomPageState extends State<ChatRoomPage> {
                     vertical: 12,
                   ),
                   filled: true,
-                  fillColor: Colors.grey.shade100,
+                  fillColor: scheme.surfaceContainerHighest.withValues(
+                    alpha: 0.5,
+                  ),
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(color: Colors.grey.shade300),
+                    borderRadius: BorderRadius.circular(20),
+                    borderSide: BorderSide.none,
                   ),
                   enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(color: Colors.grey.shade300),
+                    borderRadius: BorderRadius.circular(20),
+                    borderSide: BorderSide.none,
                   ),
                   focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide(color: scheme.primary, width: 2),
+                    borderRadius: BorderRadius.circular(20),
+                    borderSide: BorderSide(color: scheme.primary, width: 1.5),
                   ),
                 ),
               ),
@@ -337,15 +344,25 @@ class _HeaderAvatar extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(left: 12, right: 4),
-      child: CircleAvatar(
-        radius: 18,
-        backgroundColor: scheme.primaryContainer,
+      child: Container(
+        width: 42,
+        height: 42,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: scheme.onPrimary.withValues(alpha: 0.16),
+          border: Border.all(
+            color: scheme.onPrimary.withValues(alpha: 0.28),
+            width: 1.5,
+          ),
+        ),
         child: Text(
           conversation.initials,
           style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.bold,
-            color: scheme.primary,
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.3,
+            color: scheme.onPrimary,
           ),
         ),
       ),
@@ -396,20 +413,15 @@ class _MessageBubble extends StatelessWidget {
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
-                    color: isMe ? scheme.primary : Colors.grey.shade200,
+                    color: isMe
+                        ? scheme.primary
+                        : scheme.surfaceContainerHighest,
                     borderRadius: BorderRadius.only(
                       topLeft: const Radius.circular(16),
                       topRight: const Radius.circular(16),
                       bottomLeft: Radius.circular(isMe ? 16 : 4),
                       bottomRight: Radius.circular(isMe ? 4 : 16),
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.05),
-                        blurRadius: 4,
-                        offset: const Offset(0, 1),
-                      ),
-                    ],
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
@@ -418,7 +430,7 @@ class _MessageBubble extends StatelessWidget {
                       Text(
                         message.text,
                         style: TextStyle(
-                          color: isMe ? Colors.white : Colors.black87,
+                          color: isMe ? scheme.onPrimary : scheme.onSurface,
                           fontSize: 13.5,
                           height: 1.35,
                         ),
@@ -429,8 +441,8 @@ class _MessageBubble extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 10,
                           color: isMe
-                              ? Colors.white.withOpacity(0.8)
-                              : Colors.grey.shade600,
+                              ? scheme.onPrimary.withValues(alpha: 0.7)
+                              : scheme.onSurfaceVariant,
                         ),
                       ),
                     ],
