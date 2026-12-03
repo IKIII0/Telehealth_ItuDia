@@ -17,8 +17,8 @@ class Conversation {
 
   final String id;
   final String name;
-  final String role; // 'Dokter' / 'Keluarga'
-  final String type; // 'dokter' / 'keluarga'
+  final String role; // 'Dokter'
+  final String type; // 'dokter'
   final String lastMessage;
   final String time;
   final int unreadCount;

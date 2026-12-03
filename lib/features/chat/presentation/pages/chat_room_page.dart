@@ -11,7 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 /// Ruang percakapan: menampilkan gelembung pesan antara pengguna
-/// dengan dokter atau keluarga.
+/// dengan dokter.
 class ChatRoomPage extends StatefulWidget {
   const ChatRoomPage({super.key, required this.conversationId});
 

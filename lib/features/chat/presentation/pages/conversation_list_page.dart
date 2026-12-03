@@ -39,7 +39,7 @@ class _ConversationListPageState extends State<ConversationListPage>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 2, vsync: this);
     _load();
     // Muat ulang saat sesi konsultasi baru dibuat di tempat lain.
     AppEvents.instance.addListener(_load);
@@ -232,7 +232,6 @@ class _ConversationListPageState extends State<ConversationListPage>
                   tabs: const [
                     Tab(text: 'Semua'),
                     Tab(text: 'Dokter'),
-                    Tab(text: 'Keluarga'),
                   ],
                 ),
             ],
@@ -331,16 +330,6 @@ class _ConversationListPageState extends State<ConversationListPage>
           emptyLabel: 'Belum ada percakapan dokter',
           emptySubLabel: 'Mulai konsultasi dengan dokter',
           emptyIcon: Icons.medical_services_outlined,
-        ),
-        _ConversationTab(
-          conversations: _getList('keluarga'),
-          isSearching: isSearching,
-          onResetSearch: _resetSearch,
-          onOpen: _openConversation,
-          onDelete: _deleteConversation,
-          emptyLabel: 'Belum ada percakapan keluarga',
-          emptySubLabel: 'Tambahkan anggota keluarga untuk mulai chat',
-          emptyIcon: Icons.family_restroom,
         ),
       ],
     );
