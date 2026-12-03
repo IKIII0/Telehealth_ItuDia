@@ -6,6 +6,7 @@ import 'package:Telehealth/core/widgets/app_dialogs.dart';
 import 'package:Telehealth/core/widgets/patient_nav_bar.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
 import 'package:Telehealth/data/repositories/auth_repository.dart';
+import 'package:Telehealth/data/repositories/patient_profile_repository.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key, this.showNavBar = false});
@@ -17,14 +18,13 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  // ── Info pengguna (dapat diubah lewat dialog edit) ──────────────────────────
+  // ── Info pengguna (dapat diubah lewat dialog edit) ──────────────────────
   String _name = 'ItuDia';
   String _email = 'ItuDia@gmail.com';
-  String _phone = '+62 812 3456 7890';
-  static const String _birthDate = '15 Januari 1995';
-  static const String _gender = '-';
-  static const String _address = 'Jl. Sudirman No. 123, Jakarta Pusat';
-  static const String _bloodType = '-';
+  String _phone = '';
+  DateTime? _birthDate;
+  String _gender = '';
+  String _address = '';
 
   // ── Preferensi ──────────────────────────────────────────────────────────────
   bool _notifEnabled = true;
@@ -39,6 +39,40 @@ class _ProfilePageState extends State<ProfilePage> {
       _name = user.name;
       _email = user.email;
     }
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    final profile = await PatientProfileRepository.instance.load();
+    if (!mounted || profile == null) return;
+    setState(() {
+      _name = profile.name.isEmpty ? _name : profile.name;
+      _email = profile.email.isEmpty ? _email : profile.email;
+      _phone = profile.phone;
+      _birthDate = profile.birthDate;
+      _gender = profile.gender;
+      _address = profile.address;
+    });
+  }
+
+  static const List<String> _months = [
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
+  ];
+
+  String _formatBirthDate(DateTime? value) {
+    if (value == null) return '-';
+    return '${value.day} ${_months[value.month - 1]} ${value.year}';
   }
 
   // ── Build ───────────────────────────────────────────────────────────────────
@@ -225,10 +259,9 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget _buildInfoCard(ColorScheme scheme) {
     final rows = [
       (Icons.phone_outlined, 'Telepon', _phone),
-      (Icons.cake_outlined, 'Tanggal Lahir', _birthDate),
-      (Icons.wc_outlined, 'Jenis Kelamin', _gender),
+      (Icons.cake_outlined, 'Tanggal Lahir', _formatBirthDate(_birthDate)),
+      (Icons.wc_outlined, 'Jenis Kelamin', _gender.isEmpty ? '-' : _gender),
       (Icons.location_on_outlined, 'Alamat', _address),
-      (Icons.water_drop_outlined, 'Golongan Darah', _bloodType),
     ];
 
     return _sectionCard(
@@ -444,15 +477,43 @@ class _ProfilePageState extends State<ProfilePage> {
         initialName: _name,
         initialEmail: _email,
         initialPhone: _phone,
+        initialBirthDate: _birthDate,
+        initialGender: _gender,
+        initialAddress: _address,
       ),
     );
 
     if (result == null || !mounted) return;
+
+    try {
+      await PatientProfileRepository.instance.save(
+        name: result.name,
+        phone: result.phone,
+        birthDate: result.birthDate,
+        gender: result.gender,
+        address: result.address,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      showAppSnack(context, 'Gagal menyimpan profil', success: false);
+      return;
+    }
+
+    if (!mounted) return;
     setState(() {
       _name = result.name;
-      _email = result.email;
       _phone = result.phone;
+      _birthDate = result.birthDate;
+      _gender = result.gender;
+      _address = result.address;
     });
+
+    final current = AuthRepository.instance.currentUser;
+    if (current != null) {
+      AuthRepository.instance.updateCurrentUser(
+        current.copyWith(name: result.name),
+      );
+    }
     showAppSnack(context, 'Profil berhasil diperbarui');
   }
 
@@ -475,13 +536,17 @@ class _ProfilePageState extends State<ProfilePage> {
 class _ProfileEditResult {
   const _ProfileEditResult({
     required this.name,
-    required this.email,
     required this.phone,
+    required this.birthDate,
+    required this.gender,
+    required this.address,
   });
 
   final String name;
-  final String email;
   final String phone;
+  final DateTime? birthDate;
+  final String gender;
+  final String address;
 }
 
 /// Dialog edit profil sebagai widget berstate sendiri.
@@ -494,11 +559,17 @@ class _EditProfileDialog extends StatefulWidget {
     required this.initialName,
     required this.initialEmail,
     required this.initialPhone,
+    required this.initialBirthDate,
+    required this.initialGender,
+    required this.initialAddress,
   });
 
   final String initialName;
   final String initialEmail;
   final String initialPhone;
+  final DateTime? initialBirthDate;
+  final String initialGender;
+  final String initialAddress;
 
   @override
   State<_EditProfileDialog> createState() => _EditProfileDialogState();
@@ -509,6 +580,10 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _emailCtrl;
   late final TextEditingController _phoneCtrl;
+  late final TextEditingController _birthCtrl;
+  late final TextEditingController _addressCtrl;
+  DateTime? _birthDate;
+  String? _gender;
 
   @override
   void initState() {
@@ -516,6 +591,10 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
     _nameCtrl = TextEditingController(text: widget.initialName);
     _emailCtrl = TextEditingController(text: widget.initialEmail);
     _phoneCtrl = TextEditingController(text: widget.initialPhone);
+    _birthDate = widget.initialBirthDate;
+    _birthCtrl = TextEditingController(text: _formatDate(_birthDate));
+    _gender = widget.initialGender.isEmpty ? null : widget.initialGender;
+    _addressCtrl = TextEditingController(text: widget.initialAddress);
   }
 
   @override
@@ -523,7 +602,31 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
     _nameCtrl.dispose();
     _emailCtrl.dispose();
     _phoneCtrl.dispose();
+    _birthCtrl.dispose();
+    _addressCtrl.dispose();
     super.dispose();
+  }
+
+  static String _formatDate(DateTime? value) {
+    if (value == null) return '';
+    final day = value.day.toString().padLeft(2, '0');
+    final month = value.month.toString().padLeft(2, '0');
+    return '$day/$month/${value.year}';
+  }
+
+  Future<void> _pickBirthDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _birthDate ?? DateTime(2000),
+      firstDate: DateTime(1950),
+      lastDate: DateTime.now(),
+    );
+    if (picked == null || !mounted) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _birthDate = picked;
+      _birthCtrl.text = _formatDate(picked);
+    });
   }
 
   void _submit() {
@@ -531,8 +634,10 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
     _closeWith(
       _ProfileEditResult(
         name: _nameCtrl.text.trim(),
-        email: _emailCtrl.text.trim(),
         phone: _phoneCtrl.text.trim(),
+        birthDate: _birthDate,
+        gender: _gender ?? '',
+        address: _addressCtrl.text.trim(),
       ),
     );
   }
@@ -601,29 +706,21 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
               const SizedBox(height: 20),
               TextFormField(
                 controller: _emailCtrl,
-                keyboardType: TextInputType.emailAddress,
-                textInputAction: TextInputAction.next,
+                enabled: false,
                 decoration: const InputDecoration(
                   labelText: 'Email',
+                  helperText: 'Email akun tidak dapat diubah di sini',
                   prefixIcon: Icon(Icons.email_outlined),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.all(Radius.circular(14)),
                   ),
                 ),
-                validator: (v) {
-                  final value = v?.trim() ?? '';
-                  if (value.isEmpty) return 'Email wajib diisi';
-                  final valid = RegExp(
-                    r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-                  ).hasMatch(value);
-                  if (!valid) return 'Format email tidak valid';
-                  return null;
-                },
               ),
               const SizedBox(height: 20),
               TextFormField(
                 controller: _phoneCtrl,
                 keyboardType: TextInputType.phone,
+                textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(
                   labelText: 'Nomor Telepon',
                   prefixIcon: Icon(Icons.phone_outlined),
@@ -640,6 +737,64 @@ class _EditProfileDialogState extends State<_EditProfileDialog> {
                   }
                   return null;
                 },
+              ),
+              const SizedBox(height: 20),
+              TextFormField(
+                controller: _birthCtrl,
+                readOnly: true,
+                onTap: _pickBirthDate,
+                decoration: const InputDecoration(
+                  labelText: 'Tanggal Lahir',
+                  hintText: 'Pilih tanggal lahir',
+                  prefixIcon: Icon(Icons.calendar_today_outlined),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(14)),
+                  ),
+                ),
+                validator: (v) {
+                  if ((v ?? '').trim().isEmpty) {
+                    return 'Tanggal lahir wajib diisi';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 20),
+              DropdownButtonFormField<String>(
+                initialValue: _gender,
+                decoration: const InputDecoration(
+                  labelText: 'Jenis Kelamin',
+                  prefixIcon: Icon(Icons.wc_outlined),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(14)),
+                  ),
+                ),
+                items: const [
+                  DropdownMenuItem<String>(
+                    value: 'Laki-laki',
+                    child: Text('Laki-laki'),
+                  ),
+                  DropdownMenuItem<String>(
+                    value: 'Perempuan',
+                    child: Text('Perempuan'),
+                  ),
+                ],
+                onChanged: (value) => setState(() => _gender = value),
+                validator: (value) =>
+                    value == null ? 'Jenis kelamin wajib dipilih' : null,
+              ),
+              const SizedBox(height: 20),
+              TextFormField(
+                controller: _addressCtrl,
+                textInputAction: TextInputAction.done,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Alamat (opsional)',
+                  hintText: 'Jalan, kota',
+                  prefixIcon: Icon(Icons.location_on_outlined),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(14)),
+                  ),
+                ),
               ),
             ],
           ),
