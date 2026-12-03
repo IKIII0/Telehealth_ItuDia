@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:Telehealth/core/routing/app_routes.dart';
+import 'package:Telehealth/core/widgets/app_dialogs.dart';
 import 'package:Telehealth/core/widgets/async_state.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
 import 'package:Telehealth/data/models/consultation_session.dart';
@@ -308,6 +309,7 @@ class _DoctorDetailContentState extends State<_DoctorDetailContent> {
   // ── Stats Row ──────────────────────────────────────────────────────────────
 
   Widget _buildStatsCard(Color accentColor) {
+    final scheme = Theme.of(context).colorScheme;
     final reviewCount = _reviews.length;
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -339,7 +341,7 @@ class _DoctorDetailContentState extends State<_DoctorDetailContent> {
           const _VertDivider(),
           Expanded(
             child: _StatItem(
-              icon: Icons.chat_outline_rounded,
+              icon: Icons.chat_bubble_outline_rounded,
               iconColor: accentColor,
               value: '$reviewCount',
               label: 'Ulasan',
@@ -353,6 +355,7 @@ class _DoctorDetailContentState extends State<_DoctorDetailContent> {
   // ── About Card ─────────────────────────────────────────────────────────────
 
   Widget _buildAboutCard(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       padding: const EdgeInsets.all(16),
@@ -461,6 +464,7 @@ class _DoctorDetailContentState extends State<_DoctorDetailContent> {
   // ── Review Cards ───────────────────────────────────────────────────────────
 
   List<Widget> _buildReviewCards() {
+    final scheme = Theme.of(context).colorScheme;
     if (_loadingReviews) {
       return const [
         Padding(
