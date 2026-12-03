@@ -8,7 +8,7 @@ import 'package:Telehealth/data/models/hospital_admin.dart';
 import 'package:Telehealth/data/repositories/hospital_admin_repository.dart';
 import 'package:Telehealth/features/hospital_admin/presentation/theme/admin_theme.dart';
 import 'package:Telehealth/features/hospital_admin/presentation/widgets/admin_widgets.dart';
-import 'package:Telehealth/features/hospital_admin/presentation/widgets/follow_up_dialog.dart';
+import 'package:Telehealth/features/hospital_admin/presentation/widgets/notification_follow_up_dialog.dart';
 
 /// Halaman 1 — Ringkasan Dashboard (analitik utama).
 class AdminDashboardPage extends StatefulWidget {
@@ -20,6 +20,12 @@ class AdminDashboardPage extends StatefulWidget {
 
 class _AdminDashboardPageState extends State<AdminDashboardPage> {
   late Future<_DashboardData> _future;
+
+  /// Cache pasien untuk mencocokkan peringatan ke kontak pasien/keluarga.
+  List<MonitoredPatient> _patients = const [];
+
+  /// Waktu kirim notifikasi terakhir per id peringatan.
+  final Map<String, DateTime> _alertNotifiedAt = {};
 
   @override
   void initState() {
@@ -38,11 +44,22 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
       repository.fetchAlerts(),
     ]);
 
+    final patients = results[2] as List<MonitoredPatient>;
+    final alerts = results[3] as List<AdherenceAlert>;
+    final logs = await repository.fetchNotificationLogs(
+      alertIds: alerts.map((alert) => alert.id),
+    );
+
+    _patients = patients;
+    _alertNotifiedAt
+      ..clear()
+      ..addAll(logs);
+
     return _DashboardData(
       summary: results[0] as HospitalAdminSummary,
       pending: results[1] as List<AdminPrescription>,
-      patients: results[2] as List<MonitoredPatient>,
-      alerts: results[3] as List<AdherenceAlert>,
+      patients: patients,
+      alerts: alerts,
     );
   }
 
@@ -56,15 +73,40 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
     }
   }
 
+  MonitoredPatient? _findPatient(String patientId) {
+    for (final patient in _patients) {
+      if (patient.id == patientId) return patient;
+    }
+    return null;
+  }
+
   Future<void> _openFollowUp(AdherenceAlert alert) async {
-    final saved = await FollowUpDialog.show(
+    final patient = _findPatient(alert.patientId);
+    if (patient == null) {
+      showAppSnack(context, 'Data pasien tidak ditemukan.', success: false);
+      return;
+    }
+
+    final outcome = await NotificationFollowUpDialog.show(
       context,
-      patientId: alert.patientId,
-      patientName: alert.patientName,
-      reportId: alert.type == AlertType.complaint ? alert.id : null,
+      alert: alert,
+      patient: patient,
+      loadMedications: () => HospitalAdminRepository.instance
+          .fetchActiveMedicationNames(patient.id),
     );
-    if (!mounted || !saved) return;
-    showAppSnack(context, 'Tindak lanjut berhasil dicatat');
+    if (!mounted || outcome == null) return;
+
+    setState(() => _alertNotifiedAt[alert.id] = outcome.sentAt);
+    if (outcome.whatsappOpened) {
+      showAppSnack(context, 'WhatsApp keluarga ${patient.name} dibuka');
+    } else if (outcome.pushDelivered) {
+      showAppSnack(context, 'Notifikasi pengingat terkirim ke ${patient.name}');
+    } else {
+      showAppSnack(
+        context,
+        'Notifikasi tercatat. Pengingat dikirim saat aplikasi menerima data.',
+      );
+    }
     await _refresh();
   }
 
@@ -125,6 +167,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                     _AttentionSection(
                       pending: data.pending,
                       alerts: data.alerts,
+                      notifiedAt: _alertNotifiedAt,
                       onOpenMedications: () =>
                           context.go(AppRoutes.hospitalAdminMedicationPath),
                       onOpenPatients: () =>
@@ -229,6 +272,7 @@ class _AttentionSection extends StatelessWidget {
   const _AttentionSection({
     required this.pending,
     required this.alerts,
+    required this.notifiedAt,
     required this.onOpenMedications,
     required this.onOpenPatients,
     required this.onFollowUp,
@@ -236,12 +280,17 @@ class _AttentionSection extends StatelessWidget {
 
   final List<AdminPrescription> pending;
   final List<AdherenceAlert> alerts;
+  final Map<String, DateTime> notifiedAt;
   final VoidCallback onOpenMedications;
   final VoidCallback onOpenPatients;
   final ValueChanged<AdherenceAlert> onFollowUp;
 
   @override
   Widget build(BuildContext context) {
+    final pendingAlerts = alerts
+        .where((alert) => !notifiedAt.containsKey(alert.id))
+        .length;
+
     final pendingPanel = AdminPanel(
       title: 'Resep Menunggu Verifikasi',
       subtitle: '${pending.length} resep menunggu tindakan admin',
@@ -271,7 +320,11 @@ class _AttentionSection extends StatelessWidget {
 
     final alertPanel = AdminPanel(
       title: 'Peringatan Risiko Tinggi',
-      subtitle: '${alerts.length} peringatan aktif dari pasien',
+      subtitle: alerts.isEmpty
+          ? 'Belum ada peringatan baru'
+          : pendingAlerts == 0
+          ? 'Semua peringatan sudah ditindaklanjuti'
+          : '$pendingAlerts peringatan perlu ditindaklanjuti',
       trailing: TextButton(
         onPressed: onOpenPatients,
         child: const Text('Pantau'),
@@ -287,6 +340,7 @@ class _AttentionSection extends StatelessWidget {
                 for (var index = 0; index < alerts.length; index++) ...[
                   _AlertTile(
                     alert: alerts[index],
+                    notifiedAt: notifiedAt[alerts[index].id],
                     onFollowUp: () => onFollowUp(alerts[index]),
                   ),
                   if (index != alerts.length - 1)
@@ -403,14 +457,20 @@ class _PendingPrescriptionTile extends StatelessWidget {
 }
 
 class _AlertTile extends StatelessWidget {
-  const _AlertTile({required this.alert, required this.onFollowUp});
+  const _AlertTile({
+    required this.alert,
+    required this.onFollowUp,
+    this.notifiedAt,
+  });
 
   final AdherenceAlert alert;
   final VoidCallback onFollowUp;
+  final DateTime? notifiedAt;
 
   @override
   Widget build(BuildContext context) {
     final color = colorForRisk(alert.severity);
+    final isNotified = notifiedAt != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -420,7 +480,10 @@ class _AlertTile extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.only(top: 5),
-              child: AdminLiveDot(color: color, size: 8),
+              child: AdminLiveDot(
+                color: isNotified ? AdminColors.success : color,
+                size: 8,
+              ),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -462,12 +525,27 @@ class _AlertTile extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    adminRelativeTime(alert.createdAt),
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: AdminColors.textMuted,
-                    ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        isNotified
+                            ? 'Diingatkan ${adminRelativeTime(notifiedAt)}'
+                            : adminRelativeTime(alert.createdAt),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AdminColors.textMuted,
+                        ),
+                      ),
+                      if (isNotified)
+                        const AdminStatusBadge(
+                          label: 'Sudah Diingatkan',
+                          tone: AdminBadgeTone.success,
+                          icon: Icons.mark_email_read_rounded,
+                        ),
+                    ],
                   ),
                 ],
               ),
@@ -479,8 +557,8 @@ class _AlertTile extends StatelessWidget {
           alignment: Alignment.centerRight,
           child: OutlinedButton.icon(
             onPressed: onFollowUp,
-            icon: const Icon(Icons.support_agent_rounded, size: 16),
-            label: const Text('Tindak Lanjut'),
+            icon: const Icon(Icons.notifications_active_outlined, size: 16),
+            label: Text(isNotified ? 'Ingatkan Lagi' : 'Tindak Lanjut'),
           ),
         ),
       ],
