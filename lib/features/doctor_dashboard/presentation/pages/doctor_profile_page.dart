@@ -170,6 +170,7 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(24, 32, 24, 36),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
@@ -180,6 +181,19 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
           ],
         ),
         borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
+        // Latar ilustrasi dokter. Digambar oleh BoxDecoration sehingga tidak
+        // ikut menentukan ukuran/posisi konten di atasnya.
+        image: DecorationImage(
+          image: const AssetImage('assets/icons/BG dokter'),
+          fit: BoxFit.cover,
+          alignment: Alignment.topCenter,
+          colorFilter: ColorFilter.mode(
+            Colors.white.withValues(alpha: 0.22),
+            BlendMode.dstIn,
+          ),
+          // Abaikan kegagalan muat agar header tetap tampil dengan gradient.
+          onError: (error, stackTrace) {},
+        ),
       ),
       child: Column(
         children: [
