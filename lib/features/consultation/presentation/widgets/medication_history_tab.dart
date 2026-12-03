@@ -61,6 +61,7 @@ class _MedicationHistoryTabState extends State<MedicationHistoryTab>
         // ── Obat Aktif ───────────────────────────────────────────────────────
         _SectionLabel(
           icon: Icons.medication_rounded,
+          iconAsset: 'Pengingat Obat',
           title: 'Obat Aktif',
           count: _active.length,
           color: Colors.green.shade600,
@@ -80,7 +81,7 @@ class _MedicationHistoryTabState extends State<MedicationHistoryTab>
         // ── Riwayat Obat ─────────────────────────────────────────────────────
         _SectionLabel(
           icon: Icons.history_rounded,
-          iconAsset: 'history',
+          iconAsset: 'Pengingat Obat',
           title: 'Riwayat Obat',
           count: _history.length,
           color: Colors.grey.shade700,
@@ -136,22 +137,11 @@ class _MedicationCard extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Ikon warna
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: medication.color.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: medication.color.withValues(alpha: 0.25),
-                ),
-              ),
-              child: Icon(
-                Icons.medication_rounded,
-                color: medication.color,
-                size: 22,
-              ),
+            // Ikon obat (aset ilustrasi, tanpa latar placeholder).
+            AppIcon(
+              'Pengingat Obat',
+              size: 34,
+              fallback: Icons.medication_rounded,
             ),
             const SizedBox(width: 16),
             // Detail obat

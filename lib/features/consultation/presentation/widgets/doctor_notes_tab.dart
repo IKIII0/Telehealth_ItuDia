@@ -248,6 +248,7 @@ class _DoctorNotesTabState extends State<DoctorNotesTab>
           // ── Resep Obat ───────────────────────────────────────────────────
           _SectionCard(
             icon: Icons.medication_liquid_outlined,
+            iconAsset: 'Pengingat Obat',
             title: 'Resep Obat',
             iconColor: Colors.purple.shade700,
             child: Column(

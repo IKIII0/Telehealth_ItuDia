@@ -496,7 +496,7 @@ class _ConsultationSessionPageState extends State<ConsultationSessionPage>
             icon: AppIcon('medical history', size: 20),
             text: 'Riwayat Medis',
           ),
-          Tab(icon: AppIcon('history', size: 20), text: 'Riwayat Obat'),
+          Tab(icon: AppIcon('Pengingat Obat', size: 20), text: 'Riwayat Obat'),
           Tab(icon: AppIcon('visit', size: 20), text: 'Kunjungan'),
           Tab(icon: AppIcon('notes', size: 20), text: 'Catatan Dokter'),
         ],
