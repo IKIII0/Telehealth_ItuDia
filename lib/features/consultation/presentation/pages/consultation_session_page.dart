@@ -346,7 +346,7 @@ class _ConsultationSessionPageState extends State<ConsultationSessionPage>
     final statusColor = session.status.color;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       decoration: BoxDecoration(
         color: scheme.primary.withValues(alpha: 0.08),
         border: Border(
@@ -357,7 +357,7 @@ class _ConsultationSessionPageState extends State<ConsultationSessionPage>
         children: [
           // Avatar pasien
           CircleAvatar(
-            radius: 26,
+            radius: 22,
             backgroundColor: scheme.primaryContainer,
             child: Text(
               _initials(session.patientName),
@@ -375,6 +375,8 @@ class _ConsultationSessionPageState extends State<ConsultationSessionPage>
               children: [
                 Text(
                   session.patientName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
@@ -384,6 +386,8 @@ class _ConsultationSessionPageState extends State<ConsultationSessionPage>
                 Text(
                   '${session.patientAge} th • ${session.patientGender} • '
                   'Gol. Darah ${session.patientBloodType}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
                 ),
                 const SizedBox(height: 4),
@@ -454,6 +458,8 @@ class _ConsultationSessionPageState extends State<ConsultationSessionPage>
               const SizedBox(height: 4),
               Text(
                 session.consultationType,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 11,
                   color: Colors.grey.shade600,
@@ -474,32 +480,21 @@ class _ConsultationSessionPageState extends State<ConsultationSessionPage>
         controller: _tabController,
         isScrollable: true,
         tabAlignment: TabAlignment.start,
+        indicatorSize: TabBarIndicatorSize.label,
         indicatorColor: scheme.primary,
         labelColor: scheme.primary,
         unselectedLabelColor: Colors.grey.shade600,
-        labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-        unselectedLabelStyle: const TextStyle(fontSize: 12),
+        labelStyle: const TextStyle(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+        ),
+        unselectedLabelStyle: const TextStyle(fontSize: 12.5),
         tabs: const [
-          Tab(
-            icon: Icon(Icons.chat_bubble_outline_rounded, size: 18),
-            text: 'Percakapan',
-          ),
-          Tab(
-            icon: Icon(Icons.monitor_heart_outlined, size: 18),
-            text: 'Riwayat Medis',
-          ),
-          Tab(
-            icon: Icon(Icons.medication_outlined, size: 18),
-            text: 'Riwayat Obat',
-          ),
-          Tab(
-            icon: Icon(Icons.history_edu_outlined, size: 18),
-            text: 'Kunjungan',
-          ),
-          Tab(
-            icon: Icon(Icons.edit_note_rounded, size: 18),
-            text: 'Catatan Dokter',
-          ),
+          Tab(text: 'Percakapan'),
+          Tab(text: 'Riwayat Medis'),
+          Tab(text: 'Riwayat Obat'),
+          Tab(text: 'Kunjungan'),
+          Tab(text: 'Catatan Dokter'),
         ],
       ),
     );
