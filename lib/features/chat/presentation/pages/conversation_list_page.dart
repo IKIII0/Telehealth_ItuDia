@@ -159,7 +159,7 @@ class _ConversationListPageState extends State<ConversationListPage>
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: scheme.surface,
       appBar: AppBar(
         title: const Text(
           'Pesan',
@@ -182,30 +182,30 @@ class _ConversationListPageState extends State<ConversationListPage>
                   decoration: InputDecoration(
                     hintText: 'Cari percakapan...',
                     hintStyle: TextStyle(
-                      color: Colors.grey[500],
+                      color: scheme.onSurfaceVariant,
                       fontSize: 13.5,
                     ),
                     prefixIcon: Icon(
                       Icons.search_rounded,
-                      color: Colors.grey[500],
+                      color: scheme.onSurfaceVariant,
                       size: 20,
                     ),
                     suffixIcon: _searchQuery.isNotEmpty
                         ? IconButton(
                             icon: Icon(
                               Icons.clear_rounded,
-                              color: Colors.grey[500],
+                              color: scheme.onSurfaceVariant,
                               size: 18,
                             ),
                             onPressed: _resetSearch,
                           )
                         : null,
                     filled: true,
-                    fillColor: Colors.white,
+                    fillColor: scheme.surface,
                     isDense: true,
                     contentPadding: const EdgeInsets.symmetric(vertical: 12),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(14),
                       borderSide: BorderSide.none,
                     ),
                   ),
@@ -216,11 +216,11 @@ class _ConversationListPageState extends State<ConversationListPage>
               if (!_remote)
                 TabBar(
                   controller: _tabController,
-                  indicatorColor: Colors.white,
+                  indicatorColor: scheme.onPrimary,
                   indicatorWeight: 2.5,
                   indicatorSize: TabBarIndicatorSize.label,
-                  labelColor: Colors.white,
-                  unselectedLabelColor: Colors.white70,
+                  labelColor: scheme.onPrimary,
+                  unselectedLabelColor: scheme.onPrimary.withValues(alpha: 0.7),
                   labelStyle: const TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 13,
@@ -568,7 +568,7 @@ class _ConsultationSessionItem extends StatelessWidget {
     final color = session.status.color;
 
     return Material(
-      color: Colors.white,
+      color: scheme.surface,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -577,7 +577,7 @@ class _ConsultationSessionItem extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.grey.shade200),
+            border: Border.all(color: scheme.outlineVariant),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,

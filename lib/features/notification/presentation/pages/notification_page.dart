@@ -70,6 +70,18 @@ class _NotificationPageState extends State<NotificationPage> {
     showAppSnack(context, 'Semua notifikasi ditandai sudah dibaca');
   }
 
+  Future<void> _delete(AppNotification notification) async {
+    setState(() {
+      _notifications = [
+        for (final item in _notifications)
+          if (item.id != notification.id) item,
+      ];
+    });
+    await NotificationRepository.instance.delete(notification.id);
+    if (!mounted) return;
+    showAppSnack(context, 'Notifikasi dihapus');
+  }
+
   bool get _hasUnread => _notifications.any((n) => !n.isRead);
 
   @override
@@ -89,12 +101,10 @@ class _NotificationPageState extends State<NotificationPage> {
         actions: [
           const RoleBadge.patient(),
           if (_hasUnread)
-            TextButton(
+            IconButton(
+              tooltip: 'Tandai semua dibaca',
               onPressed: _markAllRead,
-              child: const Text(
-                'Tandai dibaca',
-                style: TextStyle(color: Colors.white, fontSize: 12),
-              ),
+              icon: const Icon(Icons.done_all_rounded),
             ),
         ],
       ),
@@ -123,8 +133,25 @@ class _NotificationPageState extends State<NotificationPage> {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         itemCount: _notifications.length,
         separatorBuilder: (_, _) => const SizedBox(height: 8),
-        itemBuilder: (context, index) =>
-            _buildTile(_notifications[index], scheme),
+        itemBuilder: (context, index) {
+          final notification = _notifications[index];
+          return Dismissible(
+            key: ValueKey(notification.id),
+            direction: DismissDirection.endToStart,
+            onDismissed: (_) => _delete(notification),
+            background: Container(
+              alignment: Alignment.centerRight,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              margin: const EdgeInsets.symmetric(vertical: 4),
+              decoration: BoxDecoration(
+                color: scheme.error,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(Icons.delete_outline_rounded, color: scheme.onError),
+            ),
+            child: _buildTile(notification, scheme),
+          );
+        },
       ),
     );
   }

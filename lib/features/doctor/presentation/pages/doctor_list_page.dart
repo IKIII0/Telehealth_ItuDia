@@ -107,7 +107,7 @@ class _DoctorListPageState extends State<DoctorListPage> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
+      backgroundColor: scheme.surface,
       appBar: AppBar(
         title: const Text(
           'Dokter',
@@ -135,11 +135,14 @@ class _DoctorListPageState extends State<DoctorListPage> {
               onChanged: (value) => setState(() => _searchQuery = value),
               decoration: InputDecoration(
                 hintText: 'Cari dokter atau spesialisasi...',
-                hintStyle: TextStyle(color: Colors.grey[400], fontSize: 14),
-                prefixIcon: const Icon(Icons.search, color: Colors.grey),
+                hintStyle: TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 14,
+                ),
+                prefixIcon: Icon(Icons.search, color: scheme.onSurfaceVariant),
                 suffixIcon: _searchQuery.isNotEmpty
                     ? IconButton(
-                        icon: const Icon(Icons.clear, color: Colors.grey),
+                        icon: Icon(Icons.clear, color: scheme.onSurfaceVariant),
                         onPressed: () {
                           _searchController.clear();
                           setState(() => _searchQuery = '');
@@ -147,10 +150,10 @@ class _DoctorListPageState extends State<DoctorListPage> {
                       )
                     : null,
                 filled: true,
-                fillColor: Colors.white,
+                fillColor: scheme.surface,
                 contentPadding: const EdgeInsets.symmetric(vertical: 0),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide.none,
                 ),
               ),
@@ -159,7 +162,7 @@ class _DoctorListPageState extends State<DoctorListPage> {
 
           // ── Filter Chips ─────────────────────────────────────────────────
           Container(
-            color: Colors.white,
+            color: scheme.surface,
             padding: const EdgeInsets.symmetric(vertical: 10),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -173,9 +176,11 @@ class _DoctorListPageState extends State<DoctorListPage> {
                       label: Text(
                         filter,
                         style: TextStyle(
-                          color: isSelected ? Colors.white : Colors.black87,
+                          color: isSelected
+                              ? scheme.onPrimary
+                              : scheme.onSurfaceVariant,
                           fontWeight: isSelected
-                              ? FontWeight.bold
+                              ? FontWeight.w600
                               : FontWeight.normal,
                           fontSize: 13,
                         ),
@@ -184,10 +189,11 @@ class _DoctorListPageState extends State<DoctorListPage> {
                       onSelected: (_) =>
                           setState(() => _selectedFilter = filter),
                       selectedColor: scheme.primary,
-                      checkmarkColor: Colors.white,
-                      backgroundColor: Colors.grey[100],
+                      backgroundColor: scheme.surface,
                       side: BorderSide(
-                        color: isSelected ? scheme.primary : Colors.grey[300]!,
+                        color: isSelected
+                            ? scheme.primary
+                            : scheme.outlineVariant,
                       ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(20),
@@ -207,6 +213,7 @@ class _DoctorListPageState extends State<DoctorListPage> {
   }
 
   Widget _buildBody() {
+    final scheme = Theme.of(context).colorScheme;
     if (_loading) {
       return const LoadingView(message: 'Memuat daftar dokter...');
     }
@@ -234,12 +241,12 @@ class _DoctorListPageState extends State<DoctorListPage> {
               Icon(
                 Icons.medical_services_outlined,
                 size: 14,
-                color: Colors.grey[500],
+                color: scheme.onSurfaceVariant,
               ),
               const SizedBox(width: 4),
               Text(
                 '${filtered.length} dokter ditemukan',
-                style: TextStyle(color: Colors.grey[500], fontSize: 13),
+                style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
               ),
             ],
           ),
@@ -294,10 +301,12 @@ class _DoctorCard extends StatelessWidget {
 
     return Card(
       margin: const EdgeInsets.only(bottom: 14),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      elevation: 2,
-      shadowColor: Colors.black12,
-      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
+      elevation: 0,
+      color: scheme.surface,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -363,13 +372,13 @@ class _DoctorCard extends StatelessWidget {
                           ),
                           decoration: BoxDecoration(
                             color: isAvailable
-                                ? const Color(0xFFE8F5E9)
-                                : Colors.grey[100],
+                                ? scheme.primary.withValues(alpha: 0.10)
+                                : scheme.surfaceContainerHighest,
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(
                               color: isAvailable
-                                  ? const Color(0xFF66BB6A)
-                                  : Colors.grey[400]!,
+                                  ? scheme.primary.withValues(alpha: 0.4)
+                                  : scheme.outlineVariant,
                             ),
                           ),
                           child: Text(
@@ -378,8 +387,8 @@ class _DoctorCard extends StatelessWidget {
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
                               color: isAvailable
-                                  ? const Color(0xFF2E7D32)
-                                  : Colors.grey[600],
+                                  ? scheme.primary
+                                  : scheme.onSurfaceVariant,
                             ),
                           ),
                         ),
@@ -391,7 +400,7 @@ class _DoctorCard extends StatelessWidget {
                     Text(
                       doctor.specialization,
                       style: TextStyle(
-                        color: avatarColor,
+                        color: scheme.primary,
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
                       ),
@@ -403,15 +412,15 @@ class _DoctorCard extends StatelessWidget {
                       children: [
                         Icon(
                           Icons.local_hospital_outlined,
-                          size: 12,
-                          color: Colors.grey[400],
+                          size: 13,
+                          color: scheme.onSurfaceVariant,
                         ),
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(
                             doctor.hospital,
                             style: TextStyle(
-                              color: Colors.grey[500],
+                              color: scheme.onSurfaceVariant,
                               fontSize: 12,
                             ),
                             overflow: TextOverflow.ellipsis,
@@ -423,59 +432,84 @@ class _DoctorCard extends StatelessWidget {
 
                     // Rating • Experience • Price
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        if (doctor.rating > 0) ...[
-                          const Icon(Icons.star, color: Colors.amber, size: 16),
-                          const SizedBox(width: 2),
-                          Text(
-                            doctor.rating.toStringAsFixed(1),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ] else
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: scheme.primary.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              'Dokter baru',
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w600,
-                                color: scheme.primary,
+                        Expanded(
+                          child: Wrap(
+                            spacing: 10,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              if (doctor.rating > 0)
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.star,
+                                      color: Colors.amber,
+                                      size: 16,
+                                    ),
+                                    const SizedBox(width: 2),
+                                    Text(
+                                      doctor.rating.toStringAsFixed(1),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              else
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: scheme.primary.withValues(
+                                      alpha: 0.1,
+                                    ),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    'Dokter baru',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: scheme.primary,
+                                    ),
+                                  ),
+                                ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.work_outline,
+                                    color: scheme.onSurfaceVariant,
+                                    size: 14,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '${doctor.experience} thn',
+                                    style: TextStyle(
+                                      color: scheme.onSurfaceVariant,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ),
-                          ),
-                        const SizedBox(width: 12),
-                        Icon(
-                          Icons.work_outline,
-                          color: Colors.grey[400],
-                          size: 14,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${doctor.experience} thn',
-                          style: TextStyle(
-                            color: Colors.grey[500],
-                            fontSize: 12,
+                            ],
                           ),
                         ),
-                        const Spacer(),
+                        const SizedBox(width: 8),
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                             Text(
                               'Mulai dari',
                               style: TextStyle(
-                                color: Colors.grey[400],
-                                fontSize: 10,
+                                color: scheme.onSurfaceVariant,
+                                fontSize: 11,
                               ),
                             ),
                             Text(
@@ -483,7 +517,7 @@ class _DoctorCard extends StatelessWidget {
                               style: TextStyle(
                                 color: scheme.primary,
                                 fontWeight: FontWeight.bold,
-                                fontSize: 13,
+                                fontSize: 14,
                               ),
                             ),
                           ],
@@ -495,7 +529,7 @@ class _DoctorCard extends StatelessWidget {
                     // Detail button
                     SizedBox(
                       width: double.infinity,
-                      height: 42,
+                      height: 44,
                       child: ElevatedButton(
                         onPressed: onTap,
                         style: ElevatedButton.styleFrom(
@@ -503,7 +537,7 @@ class _DoctorCard extends StatelessWidget {
                           elevation: 0,
                           padding: EdgeInsets.zero,
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                         ),
                         child: const Text(
@@ -511,7 +545,7 @@ class _DoctorCard extends StatelessWidget {
                           style: TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.w600,
-                            fontSize: 13,
+                            fontSize: 14,
                           ),
                         ),
                       ),
