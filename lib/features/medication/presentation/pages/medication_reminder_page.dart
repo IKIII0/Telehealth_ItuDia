@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -30,6 +32,7 @@ class _MedicationReminderPageState extends State<MedicationReminderPage>
   // ── Async states ───────────────────────────────────────────────────────────
   bool _loading = true;
   String? _error;
+  StreamSubscription<void>? _medicationWatch;
 
   // ── Progress helpers ───────────────────────────────────────────────────────
 
@@ -44,10 +47,14 @@ class _MedicationReminderPageState extends State<MedicationReminderPage>
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
     _load();
+    _medicationWatch = MedicationRepository.instance.watchChanges().listen(
+      (_) => _refresh(),
+    );
   }
 
   @override
   void dispose() {
+    _medicationWatch?.cancel();
     _tabController.dispose();
     super.dispose();
   }
@@ -727,51 +734,76 @@ class _MedicationReminderPageState extends State<MedicationReminderPage>
 
           const SizedBox(height: 8),
 
-          // ── Action buttons ───────────────────────────────────────────────
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _openMedicationSheet(existing: med),
-                    icon: Icon(
-                      Icons.edit_outlined,
-                      size: 16,
-                      color: Colors.grey.shade600,
-                    ),
-                    label: Text(
-                      'Edit',
-                      style: TextStyle(color: Colors.grey.shade700),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(color: Colors.grey.shade300),
-                      padding: const EdgeInsets.symmetric(vertical: 8),
+          if (med.isPrescription)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.verified_outlined,
+                    size: 16,
+                    color: scheme.primary,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Dari resep dokter — jadwal dan dosis dikelola dokter/admin.',
+                      style: TextStyle(
+                        color: Colors.grey.shade600,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _deleteMedication(med),
-                    icon: const Icon(
-                      Icons.delete_outline,
-                      size: 16,
-                      color: Color(0xFFFF6B6B),
-                    ),
-                    label: const Text(
-                      'Hapus',
-                      style: TextStyle(color: Color(0xFFFF6B6B)),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(color: Colors.grey.shade300),
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                    ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
+
+          // ── Action buttons ───────────────────────────────────────────────
+          if (!med.isPrescription)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _openMedicationSheet(existing: med),
+                      icon: Icon(
+                        Icons.edit_outlined,
+                        size: 16,
+                        color: Colors.grey.shade600,
+                      ),
+                      label: Text(
+                        'Edit',
+                        style: TextStyle(color: Colors.grey.shade700),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(color: Colors.grey.shade300),
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _deleteMedication(med),
+                      icon: const Icon(
+                        Icons.delete_outline,
+                        size: 16,
+                        color: Color(0xFFFF6B6B),
+                      ),
+                      label: const Text(
+                        'Hapus',
+                        style: TextStyle(color: Color(0xFFFF6B6B)),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(color: Colors.grey.shade300),
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );

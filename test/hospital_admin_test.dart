@@ -293,6 +293,27 @@ void main() {
       expect(find.text('PERINGATAN RISIKO TINGGI'), findsOneWidget);
     });
 
+    testWidgets('ringkasan membuka modal notifikasi tindak lanjut', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1440, 2600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: AdminDashboardPage())),
+      );
+      await tester.pumpAndSettle();
+
+      final followUp = find.text('Tindak Lanjut');
+      expect(followUp, findsWidgets);
+
+      await tester.tap(followUp.first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Tindak Lanjut & Kirim Pengingat'), findsOneWidget);
+    });
+
     testWidgets('guard menolak sesi tanpa role hospital_admin', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -16,7 +18,9 @@ class MedicationRepository {
   MedicationRepository._();
   static final MedicationRepository instance = MedicationRepository._();
 
-  SupabaseClient? get _db => SupabaseConfig.client;
+  /// Memakai Firebase ID token agar RLS `medications` mengenali pemiliknya.
+  SupabaseClient? get _db =>
+      SupabaseConfig.firebaseAuthClient ?? SupabaseConfig.client;
 
   int _counter = 0;
 
@@ -134,6 +138,49 @@ class MedicationRepository {
         .eq('is_deleted', false)
         .order('created_at', ascending: false);
     return rows.map(medicationFromRow).toList();
+  }
+
+  /// Sinyal perubahan obat pasien.
+  ///
+  /// Memakai Supabase Realtime pada tabel `medications` (RLS membatasi ke obat
+  /// milik pasien). Polling 30 detik dipakai sebagai cadangan bila websocket
+  /// diblokir jaringan.
+  Stream<void> watchChanges() {
+    final db = _db;
+    if (db == null) return const Stream<void>.empty();
+
+    late final StreamController<void> controller;
+    RealtimeChannel? channel;
+    Timer? pollTimer;
+
+    void emit() {
+      if (!controller.isClosed) controller.add(null);
+    }
+
+    controller = StreamController<void>.broadcast(
+      onListen: () {
+        channel =
+            db.channel('medications-${DateTime.now().microsecondsSinceEpoch}')
+              ..onPostgresChanges(
+                event: PostgresChangeEvent.all,
+                schema: 'public',
+                table: 'medications',
+                callback: (_) => emit(),
+              )
+              ..subscribe();
+        pollTimer = Timer.periodic(const Duration(seconds: 30), (_) => emit());
+      },
+      onCancel: () async {
+        pollTimer?.cancel();
+        pollTimer = null;
+        final active = channel;
+        channel = null;
+        if (active != null) await db.removeChannel(active);
+        if (!controller.isClosed) await controller.close();
+      },
+    );
+
+    return controller.stream;
   }
 
   Future<List<Medication>> fetchHistory({bool simulateError = false}) async {
