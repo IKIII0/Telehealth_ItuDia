@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -50,6 +52,7 @@ class _DashboardPageState extends State<DashboardPage> {
   List<JournalEntry> _journalEntries = const [];
   List<JournalCategory> _journalCategories = const [];
   List<Medication> _medications = const [];
+  StreamSubscription<void>? _medicationWatch;
 
   /// Konsultasi pasien ke dokter (dari Supabase; kosong pada mode simulasi).
   List<ConsultationSession> _doctorConsultations = const [];
@@ -65,6 +68,25 @@ class _DashboardPageState extends State<DashboardPage> {
   void initState() {
     super.initState();
     _loadDashboardData();
+    _medicationWatch = MedicationRepository.instance.watchChanges().listen(
+      (_) => _refreshMedications(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _medicationWatch?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _refreshMedications() async {
+    try {
+      final meds = await MedicationRepository.instance.fetchAll();
+      if (!mounted) return;
+      setState(() => _medications = meds);
+    } catch (_) {
+      // Biarkan data lama tampil; event berikutnya akan mencoba lagi.
+    }
   }
 
   Future<void> _loadDashboardData() async {
