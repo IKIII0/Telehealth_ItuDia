@@ -323,9 +323,11 @@ class _PatientConsultationRoomPageState
         widget.sessionId,
       );
       if (!mounted) return;
+      final ordered = List<ConsultationMessage>.of(messages)
+        ..sort((a, b) => a.sentAt.compareTo(b.sentAt));
       setState(() {
         _session = session;
-        _messages = messages;
+        _messages = ordered;
         _loading = false;
       });
       _scrollToBottom();

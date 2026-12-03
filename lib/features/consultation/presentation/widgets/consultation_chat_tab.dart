@@ -65,8 +65,12 @@ class _ConsultationChatTabState extends State<ConsultationChatTab>
     try {
       final messages = await _repo.getMessages(widget.session.sessionId);
       if (!mounted) return;
+      // Pastikan urutan kronologis (terlama → terbaru) walau sumber data
+      // mengembalikan urutan lain.
+      final ordered = List<ConsultationMessage>.of(messages)
+        ..sort((a, b) => a.sentAt.compareTo(b.sentAt));
       setState(() {
-        _messages = messages;
+        _messages = ordered;
         _loading = false;
         _error = null;
       });
@@ -94,8 +98,8 @@ class _ConsultationChatTabState extends State<ConsultationChatTab>
   void _scrollToEnd() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scrollCtrl.hasClients) return;
-      // List dibalik (reverse: true), pesan terbaru berada di 0.
-      _scrollCtrl.jumpTo(0);
+      // Daftar normal: posisi terjauh = pesan terbaru di bawah.
+      _scrollCtrl.jumpTo(_scrollCtrl.position.maxScrollExtent);
     });
   }
 
@@ -196,12 +200,12 @@ class _ConsultationChatTabState extends State<ConsultationChatTab>
               : ListView.builder(
                   key: const Key('consultation_chat_list'),
                   controller: _scrollCtrl,
-                  reverse: true,
                   padding: const EdgeInsets.all(16),
                   itemCount: _messages.length + (_patientTyping ? 1 : 0),
                   itemBuilder: (context, i) {
-                    final hasTyping = _patientTyping;
-                    if (hasTyping && i == 0) {
+                    // Pesan terbaru selalu di bawah; indikator mengetik paling
+                    // bawah karena muncul setelah pesan terakhir.
+                    if (i >= _messages.length) {
                       return Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
@@ -214,11 +218,10 @@ class _ConsultationChatTabState extends State<ConsultationChatTab>
                         ),
                       );
                     }
-                    final messageIndex =
-                        _messages.length - 1 - (i - (hasTyping ? 1 : 0));
+                    final message = _messages[i];
                     return _Bubble(
-                      message: _messages[messageIndex],
-                      time: _formatTime(_messages[messageIndex].sentAt),
+                      message: message,
+                      time: _formatTime(message.sentAt),
                       scheme: scheme,
                     );
                   },
