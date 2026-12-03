@@ -29,7 +29,7 @@ class DoctorNotesTab extends StatefulWidget {
 
   /// Kirim daftar obat ke admin RS (tabel `prescriptions`). `null` berarti
   /// fitur tidak tersedia (mis. aplikasi belum terhubung ke Supabase).
-  final Future<void> Function(List<String> medications, String note)?
+  final Future<bool> Function(List<String> medications, String note)?
   onSubmitPrescription;
 
   @override
@@ -50,6 +50,9 @@ class _DoctorNotesTabState extends State<DoctorNotesTab>
   bool _saving = false;
   bool _isDirty = false;
   bool _submitting = false;
+
+  /// `true` bila resep sudah berhasil diajukan (tombol dinonaktifkan).
+  bool _prescriptionSent = false;
 
   @override
   void initState() {
@@ -96,7 +99,11 @@ class _DoctorNotesTabState extends State<DoctorNotesTab>
     if (!(_formKey.currentState?.validate() ?? false)) return;
     setState(() => _submitting = true);
     try {
-      await submit(List.from(_medications), _notesCtrl.text.trim());
+      final sent = await submit(
+        List.from(_medications),
+        _notesCtrl.text.trim(),
+      );
+      if (sent && mounted) setState(() => _prescriptionSent = true);
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -391,7 +398,8 @@ class _DoctorNotesTabState extends State<DoctorNotesTab>
             const SizedBox(height: 16),
             OutlinedButton.icon(
               key: const Key('submit_prescription_button'),
-              onPressed: (_medications.isEmpty || _submitting)
+              onPressed:
+                  (_medications.isEmpty || _submitting || _prescriptionSent)
                   ? null
                   : _submitPrescription,
               style: OutlinedButton.styleFrom(
@@ -406,14 +414,28 @@ class _DoctorNotesTabState extends State<DoctorNotesTab>
                       height: 16,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.send_outlined, size: 18),
+                  : AppIcon(
+                      _prescriptionSent ? 'finish' : 'Pengingat Obat',
+                      size: 18,
+                      fallback: _prescriptionSent
+                          ? Icons.check_circle_outline
+                          : Icons.send_outlined,
+                    ),
               label: Text(
-                _submitting ? 'Mengirim...' : 'Serahkan Resep ke Admin',
+                _submitting
+                    ? 'Mengirim...'
+                    : (_prescriptionSent
+                          ? 'Resep Sudah Diajukan'
+                          : 'Serahkan Resep ke Admin'),
               ),
             ),
             const SizedBox(height: 6),
             Text(
-              'Resep akan muncul di halaman Verifikasi Obat admin rumah sakit.',
+              _prescriptionSent
+                  ? 'Resep sedang menunggu verifikasi admin rumah sakit. '
+                        'Perubahan resep dilakukan melalui admin.'
+                  : 'Resep akan muncul di halaman Verifikasi Obat admin '
+                        'rumah sakit.',
               style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
             ),
           ],

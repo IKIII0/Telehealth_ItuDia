@@ -176,7 +176,10 @@ class _ConsultationSessionPageState extends State<ConsultationSessionPage>
   }
 
   /// Kirim daftar obat sesi ini ke admin rumah sakit.
-  Future<void> _submitPrescription(
+  ///
+  /// Mengembalikan `true` bila resep berhasil diserahkan, agar tab Catatan
+  /// Dokter dapat menonaktifkan tombol dan mencegah pengiriman ganda.
+  Future<bool> _submitPrescription(
     List<String> medications,
     String note,
   ) async {
@@ -186,11 +189,38 @@ class _ConsultationSessionPageState extends State<ConsultationSessionPage>
         medications: medications,
         note: note,
       );
-      if (!mounted) return;
-      showAppSnack(context, 'Resep dikirim ke admin rumah sakit.');
+      if (!mounted) return true;
+      showAppSnack(
+        context,
+        'Resep telah diteruskan ke admin rumah sakit untuk diverifikasi.',
+        title: 'Resep terkirim',
+      );
+      return true;
     } catch (error) {
-      if (!mounted) return;
-      showAppSnack(context, 'Gagal mengirim resep: $error', success: false);
+      if (!mounted) return false;
+      final raw = error.toString().toLowerCase();
+      final alreadySent =
+          raw.contains('23505') || raw.contains('sudah diserahkan');
+
+      if (alreadySent) {
+        showAppSnack(
+          context,
+          'Resep untuk sesi ini sudah diajukan sebelumnya dan sedang '
+          'menunggu verifikasi admin rumah sakit. Perubahan resep hanya dapat '
+          'dilakukan melalui admin.',
+          success: false,
+          title: 'Resep sudah diajukan',
+        );
+      } else {
+        showAppSnack(
+          context,
+          'Resep belum dapat dikirim saat ini. Periksa koneksi Anda lalu '
+          'coba lagi.',
+          success: false,
+          title: 'Pengiriman resep gagal',
+        );
+      }
+      return false;
     }
   }
 

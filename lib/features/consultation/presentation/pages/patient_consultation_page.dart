@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'package:Telehealth/core/widgets/app_dialogs.dart';
 import 'package:Telehealth/data/models/consultation_session.dart';
 import 'package:Telehealth/data/repositories/consultation_repository.dart';
 
@@ -376,12 +377,7 @@ class _PatientConsultationRoomPageState
       await _load();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Pesan gagal dikirim: $error'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      showAppSnack(context, 'Pesan gagal dikirim: $error', success: false);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -414,12 +410,7 @@ class _PatientConsultationRoomPageState
       await _load();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Gagal membatalkan: $error'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      showAppSnack(context, 'Gagal membatalkan: $error', success: false);
     }
   }
 

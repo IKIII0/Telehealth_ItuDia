@@ -671,7 +671,8 @@ begin
     where rx.consultation_session_id = p_session_id
       and rx.status <> 'cancelled'
   ) then
-    raise exception 'Resep untuk sesi ini sudah diserahkan ke admin.'
+    raise exception
+      'Resep untuk sesi ini sudah diajukan dan sedang menunggu verifikasi admin rumah sakit.'
       using errcode = '23505';
   end if;
 

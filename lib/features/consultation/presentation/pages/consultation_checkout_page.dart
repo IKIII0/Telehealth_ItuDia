@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:Telehealth/core/events/app_events.dart';
 import 'package:Telehealth/core/routing/app_routes.dart';
+import 'package:Telehealth/core/widgets/app_dialogs.dart';
 import 'package:Telehealth/core/widgets/async_state.dart';
 import 'package:Telehealth/data/models/consultation_session.dart';
 import 'package:Telehealth/data/models/doctor.dart';
@@ -135,11 +136,10 @@ class _ConsultationCheckoutPageState extends State<ConsultationCheckoutPage> {
         if (complaint.isEmpty) {
           if (!mounted) return;
           setState(() => _paying = false);
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Tuliskan keluhan Anda terlebih dahulu.'),
-              behavior: SnackBarBehavior.floating,
-            ),
+          showAppSnack(
+            context,
+            'Tuliskan keluhan Anda terlebih dahulu.',
+            success: false,
           );
           return;
         }
@@ -168,36 +168,26 @@ class _ConsultationCheckoutPageState extends State<ConsultationCheckoutPage> {
         } on StateError catch (error) {
           if (!mounted) return;
           setState(() => _paying = false);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(error.message),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
+          showAppSnack(context, error.message, success: false);
           return;
         }
         if (!mounted) return;
         if (session == null) {
           setState(() => _paying = false);
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Dokter ini belum terhubung ke akun praktiknya. '
-                'Permintaan tidak dapat dikirim.',
-              ),
-              behavior: SnackBarBehavior.floating,
-            ),
+          showAppSnack(
+            context,
+            'Dokter ini belum terhubung ke akun praktiknya. '
+            'Permintaan tidak dapat dikirim.',
+            success: false,
           );
           return;
         }
 
         setState(() => _paying = false);
         AppEvents.instance.consultationsChanged();
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Permintaan konsultasi terkirim. Menunggu dokter.'),
-            behavior: SnackBarBehavior.floating,
-          ),
+        showAppSnack(
+          context,
+          'Permintaan konsultasi terkirim. Menunggu dokter.',
         );
         context.pushReplacementNamed(
           AppRoutes.patientConsultationRoomName,
@@ -228,12 +218,7 @@ class _ConsultationCheckoutPageState extends State<ConsultationCheckoutPage> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _paying = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Pembayaran gagal. Coba lagi.'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      showAppSnack(context, 'Pembayaran gagal. Coba lagi.', success: false);
     }
   }
 
