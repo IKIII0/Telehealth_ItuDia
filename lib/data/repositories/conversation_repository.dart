@@ -46,19 +46,6 @@ class ConversationRepository {
       color: Color(0xFF1E88E5),
     ),
     const Conversation(
-      id: 'conv3',
-      name: 'Budi (Ayah)',
-      role: 'Keluarga',
-      type: 'keluarga',
-      lastMessage:
-          'Sudah ke dokter tadi pagi, katanya harus istirahat total selama 3 hari.',
-      time: 'Kemarin',
-      unreadCount: 1,
-      isOnline: false,
-      initials: 'B',
-      color: Color(0xFF43A047),
-    ),
-    const Conversation(
       id: 'conv4',
       name: 'dr. Pocut Qanitah, Sp.KK',
       role: 'Dokter',
@@ -70,19 +57,6 @@ class ConversationRepository {
       isOnline: false,
       initials: 'PQ',
       color: Color(0xFF8E24AA),
-    ),
-    const Conversation(
-      id: 'conv5',
-      name: 'Rina (Ibu)',
-      role: 'Keluarga',
-      type: 'keluarga',
-      lastMessage:
-          'Jangan lupa jadwal kontrol minggu depan ya, sudah saya daftarkan.',
-      time: 'Selasa',
-      unreadCount: 3,
-      isOnline: true,
-      initials: 'R',
-      color: Color(0xFFFF8F00),
     ),
     const Conversation(
       id: 'conv6',
