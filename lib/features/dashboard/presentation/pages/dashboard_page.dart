@@ -177,31 +177,7 @@ class _DashboardPageState extends State<DashboardPage> {
     final userName = AuthRepository.instance.currentUser?.name ?? 'RiFaEl';
 
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: scheme.primary,
-        foregroundColor: scheme.onPrimary,
-        titleSpacing: 16,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Selamat Datang,',
-              style: TextStyle(fontSize: 13, color: Colors.white70),
-            ),
-            Text(
-              userName,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
-        actions: [
-          NotificationBell(
-            onTap: () => _go(AppRoutes.patientNotificationsName),
-          ),
-          const RoleBadge.patient(size: 26),
-        ],
-      ),
+      appBar: _buildHeader(scheme, userName),
       bottomNavigationBar: widget.showNavBar
           ? const PatientNavBar(currentIndex: 0)
           : null,
@@ -250,6 +226,109 @@ class _DashboardPageState extends State<DashboardPage> {
         ],
       ),
     );
+  }
+
+  // ── Header ──────────────────────────────────────────────────────────────────
+  PreferredSizeWidget _buildHeader(ColorScheme scheme, String userName) {
+    return AppBar(
+      backgroundColor: scheme.primary,
+      foregroundColor: scheme.onPrimary,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      toolbarHeight: 116,
+      titleSpacing: 20,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
+      ),
+      title: Row(
+        children: [
+          _HeaderAvatar(name: userName, scheme: scheme),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$_greeting,',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: 0.2,
+                    color: scheme.onPrimary.withValues(alpha: 0.72),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  userName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w700,
+                    height: 1.15,
+                    color: scheme.onPrimary,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  _todayLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onPrimary.withValues(alpha: 0.66),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        NotificationBell(onTap: () => _go(AppRoutes.patientNotificationsName)),
+        const Padding(
+          padding: EdgeInsets.only(left: 2, right: 16),
+          child: RoleBadge.patient(size: 24),
+        ),
+      ],
+    );
+  }
+
+  String get _greeting {
+    final hour = DateTime.now().hour;
+    if (hour < 11) return 'Selamat pagi';
+    if (hour < 15) return 'Selamat siang';
+    if (hour < 18) return 'Selamat sore';
+    return 'Selamat malam';
+  }
+
+  String get _todayLabel {
+    const days = [
+      'Senin',
+      'Selasa',
+      'Rabu',
+      'Kamis',
+      'Jumat',
+      'Sabtu',
+      'Minggu',
+    ];
+    const months = [
+      'Januari',
+      'Februari',
+      'Maret',
+      'April',
+      'Mei',
+      'Juni',
+      'Juli',
+      'Agustus',
+      'September',
+      'Oktober',
+      'November',
+      'Desember',
+    ];
+    final now = DateTime.now();
+    return '${days[now.weekday - 1]}, ${now.day} ${months[now.month - 1]} ${now.year}';
   }
 
   // ── Search bar ──────────────────────────────────────────────────────────────
@@ -597,9 +676,14 @@ class _DashboardPageState extends State<DashboardPage> {
               const SizedBox(width: 14),
               _chartLegendDot(diaColor, 'Diastolik'),
               const Spacer(),
-              Text(
-                '7 pengukuran terakhir',
-                style: TextStyle(fontSize: 10, color: Colors.grey.shade500),
+              Flexible(
+                child: Text(
+                  '7 data terakhir',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: TextStyle(fontSize: 10, color: Colors.grey.shade500),
+                ),
               ),
             ],
           ),
@@ -612,8 +696,8 @@ class _DashboardPageState extends State<DashboardPage> {
                 final sys = (e.systolic ?? e.value.toInt()).toDouble();
                 final dia = (e.diastolic ?? 80).toDouble();
                 const maxV = 160.0;
-                final sysH = (sys / maxV).clamp(0.1, 1.0) * 88.0;
-                final diaH = (dia / maxV).clamp(0.1, 1.0) * 88.0;
+                final sysH = (sys / maxV).clamp(0.1, 1.0) * 80.0;
+                final diaH = (dia / maxV).clamp(0.1, 1.0) * 80.0;
 
                 return Expanded(
                   child: Padding(
@@ -699,9 +783,14 @@ class _DashboardPageState extends State<DashboardPage> {
                     : 'Berat Badan ($unitLabel)',
               ),
               const Spacer(),
-              Text(
-                '7 pengukuran terakhir',
-                style: TextStyle(fontSize: 10, color: Colors.grey.shade500),
+              Flexible(
+                child: Text(
+                  '7 data terakhir',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: TextStyle(fontSize: 10, color: Colors.grey.shade500),
+                ),
               ),
             ],
           ),
@@ -715,7 +804,7 @@ class _DashboardPageState extends State<DashboardPage> {
                   0.15,
                   1.0,
                 );
-                final barH = ratio * 88.0;
+                final barH = ratio * 80.0;
                 final displayVal = isSugar
                     ? e.value.toInt().toString()
                     : e.value.toStringAsFixed(1);
@@ -1007,27 +1096,31 @@ class _DashboardPageState extends State<DashboardPage> {
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: isTaken
-                                              ? Colors.green
-                                              : Colors.orange.shade800,
-                                          borderRadius: BorderRadius.circular(
-                                            6,
+                                      Flexible(
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
                                           ),
-                                        ),
-                                        child: Text(
-                                          isTaken
-                                              ? 'Sudah Diminum'
-                                              : 'Jadwal Terdekat',
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 9,
-                                            fontWeight: FontWeight.bold,
+                                          decoration: BoxDecoration(
+                                            color: isTaken
+                                                ? Colors.green
+                                                : Colors.orange.shade800,
+                                            borderRadius: BorderRadius.circular(
+                                              6,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            isTaken
+                                                ? 'Sudah Diminum'
+                                                : 'Jadwal Terdekat',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 9,
+                                              fontWeight: FontWeight.bold,
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -1599,6 +1692,51 @@ class _QuickActionCard extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Avatar inisial pada header dashboard.
+class _HeaderAvatar extends StatelessWidget {
+  const _HeaderAvatar({required this.name, required this.scheme});
+
+  final String name;
+  final ColorScheme scheme;
+
+  String get _initials {
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return '?';
+    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 46,
+      height: 46,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: scheme.onPrimary.withValues(alpha: 0.16),
+        border: Border.all(
+          color: scheme.onPrimary.withValues(alpha: 0.28),
+          width: 1.5,
+        ),
+      ),
+      child: Text(
+        _initials,
+        style: TextStyle(
+          color: scheme.onPrimary,
+          fontWeight: FontWeight.w700,
+          fontSize: 16,
+          letterSpacing: 0.3,
         ),
       ),
     );
