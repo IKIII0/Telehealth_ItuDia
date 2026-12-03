@@ -206,18 +206,8 @@ class _DashboardPageState extends State<DashboardPage> {
           ? const PatientNavBar(currentIndex: 0)
           : null,
       body: Stack(
+        fit: StackFit.expand,
         children: [
-          // Latar ilustrasi medis, dibuat samar agar konten tetap terbaca.
-          Positioned.fill(
-            child: IgnorePointer(
-              child: Image.asset(
-                'assets/icons/BG.jpg',
-                fit: BoxFit.cover,
-                alignment: Alignment.topCenter,
-                opacity: const AlwaysStoppedAnimation<double>(0.2),
-              ),
-            ),
-          ),
           RefreshIndicator(
             onRefresh: _loadDashboardData,
             child: SingleChildScrollView(
@@ -264,20 +254,22 @@ class _DashboardPageState extends State<DashboardPage> {
 
   // ── Search bar ──────────────────────────────────────────────────────────────
   Widget _buildSearchBar() {
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 6)],
+          color: scheme.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: scheme.outlineVariant),
         ),
         child: TextField(
           readOnly: true,
           onTap: () => _go(AppRoutes.patientDoctorsName),
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             hintText: 'Cari dokter...',
-            prefixIcon: Icon(Icons.search, color: Colors.grey),
+            hintStyle: TextStyle(color: scheme.onSurfaceVariant),
+            prefixIcon: Icon(Icons.search, color: scheme.onSurfaceVariant),
             border: InputBorder.none,
             contentPadding: EdgeInsets.symmetric(vertical: 14),
           ),
@@ -309,7 +301,7 @@ class _DashboardPageState extends State<DashboardPage> {
               iconAsset: 'assets/icons/Chat.png',
               title: 'Chat Dokter',
               subtitle: 'Tanya dokter',
-              color: const Color(0xFF00897B),
+              color: scheme.primary,
               onTap: () => _go(AppRoutes.patientDoctorsName),
             ),
           ),
@@ -326,11 +318,11 @@ class _DashboardPageState extends State<DashboardPage> {
 
     final bpValue = latestBp != null
         ? '${latestBp.systolic ?? latestBp.value.toInt()}/${latestBp.diastolic ?? 80}'
-        : '120/80';
-    final bsValue = latestBs != null ? latestBs.value.toInt().toString() : '95';
+        : '—';
+    final bsValue = latestBs != null ? latestBs.value.toInt().toString() : '—';
     final weightValue = latestWeight != null
         ? latestWeight.value.toStringAsFixed(1)
-        : '65.4';
+        : '—';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -345,10 +337,10 @@ class _DashboardPageState extends State<DashboardPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(7),
+                      padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF59F00).withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(9),
+                        color: scheme.primary.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: Image.asset(
                         'assets/icons/Jurnal Kesehatan.png',
@@ -418,9 +410,9 @@ class _DashboardPageState extends State<DashboardPage> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: Container(
             decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.grey.shade200),
+              color: scheme.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: scheme.outlineVariant),
             ),
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -446,7 +438,7 @@ class _DashboardPageState extends State<DashboardPage> {
                       ),
                       _buildVitalMetric(
                         label: 'Detak',
-                        value: '75',
+                        value: '—',
                         unit: 'bpm',
                         assetPath: 'assets/icons/Detak.png',
                         color: const Color(0xFFD6336C),
@@ -477,7 +469,9 @@ class _DashboardPageState extends State<DashboardPage> {
                   Container(
                     padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF7F9FC),
+                      color: scheme.surfaceContainerHighest.withValues(
+                        alpha: 0.5,
+                      ),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: _buildMedicalRecordChart(scheme),
@@ -499,6 +493,7 @@ class _DashboardPageState extends State<DashboardPage> {
     required String assetPath,
     required Color color,
   }) {
+    final scheme = Theme.of(context).colorScheme;
     return Expanded(
       child: Column(
         children: [
@@ -525,12 +520,12 @@ class _DashboardPageState extends State<DashboardPage> {
           ),
           Text(
             unit,
-            style: TextStyle(fontSize: 9.5, color: Colors.grey.shade500),
+            style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: 3),
           Text(
             label,
-            style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600),
+            style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
             textAlign: TextAlign.center,
           ),
         ],
@@ -629,7 +624,7 @@ class _DashboardPageState extends State<DashboardPage> {
                         Text(
                           '${sys.toInt()}',
                           style: const TextStyle(
-                            fontSize: 8.5,
+                            fontSize: 10,
                             fontWeight: FontWeight.w600,
                             color: sysColor,
                           ),
@@ -891,9 +886,9 @@ class _DashboardPageState extends State<DashboardPage> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: Container(
             decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.grey.shade200),
+              color: scheme.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: scheme.outlineVariant),
             ),
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -907,7 +902,7 @@ class _DashboardPageState extends State<DashboardPage> {
                       const Text(
                         'Kepatuhan Hari Ini',
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 13,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -916,8 +911,8 @@ class _DashboardPageState extends State<DashboardPage> {
                         child: Text(
                           '$takenSchedules dari $totalSchedules jadwal selesai',
                           style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.grey.shade600,
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
                             fontWeight: FontWeight.w500,
                           ),
                           overflow: TextOverflow.ellipsis,
@@ -931,10 +926,8 @@ class _DashboardPageState extends State<DashboardPage> {
                     child: LinearProgressIndicator(
                       value: progress,
                       minHeight: 7,
-                      backgroundColor: Colors.grey.shade200,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        progress == 1.0 ? Colors.green : scheme.primary,
-                      ),
+                      backgroundColor: scheme.surfaceContainerHighest,
+                      valueColor: AlwaysStoppedAnimation<Color>(scheme.primary),
                     ),
                   ),
                   const Divider(height: 24),
@@ -955,9 +948,9 @@ class _DashboardPageState extends State<DashboardPage> {
                     Text(
                       'Jadwal Konsumsi Terdekat',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: Colors.grey.shade700,
+                        color: scheme.onSurface,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -971,14 +964,12 @@ class _DashboardPageState extends State<DashboardPage> {
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
                           color: isTaken
-                              ? Colors.green.withValues(alpha: 0.05)
-                              : med.color.withValues(alpha: 0.07),
+                              ? scheme.primary.withValues(alpha: 0.06)
+                              : scheme.surfaceContainerHighest.withValues(
+                                  alpha: 0.5,
+                                ),
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: isTaken
-                                ? Colors.green.withValues(alpha: 0.25)
-                                : med.color.withValues(alpha: 0.2),
-                          ),
+                          border: Border.all(color: scheme.outlineVariant),
                         ),
                         child: Row(
                           children: [
@@ -987,13 +978,15 @@ class _DashboardPageState extends State<DashboardPage> {
                               height: 40,
                               decoration: BoxDecoration(
                                 color: isTaken
-                                    ? Colors.green.withValues(alpha: 0.15)
-                                    : med.color.withValues(alpha: 0.15),
+                                    ? scheme.primary.withValues(alpha: 0.12)
+                                    : scheme.surfaceContainerHighest,
                                 shape: BoxShape.circle,
                               ),
                               child: Icon(
                                 isTaken ? Icons.check_circle : med.icon,
-                                color: isTaken ? Colors.green : med.color,
+                                color: isTaken
+                                    ? scheme.primary
+                                    : scheme.onSurfaceVariant,
                                 size: 22,
                               ),
                             ),
@@ -1109,9 +1102,9 @@ class _DashboardPageState extends State<DashboardPage> {
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: Colors.grey.shade200),
+            color: scheme.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: scheme.outlineVariant),
           ),
           child: Row(
             children: [
@@ -1120,7 +1113,10 @@ class _DashboardPageState extends State<DashboardPage> {
               Expanded(
                 child: Text(
                   'Belum ada konsultasi aktif. Mulai chat dengan dokter.',
-                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ],
@@ -1143,10 +1139,10 @@ class _DashboardPageState extends State<DashboardPage> {
           return SizedBox(
             width: 236,
             child: Material(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
+              color: scheme.surface,
+              borderRadius: BorderRadius.circular(16),
               child: InkWell(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(16),
                 onTap: () => context.pushNamed(
                   AppRoutes.patientChatRoomName,
                   pathParameters: {'conversationId': conversation.id},
@@ -1154,8 +1150,8 @@ class _DashboardPageState extends State<DashboardPage> {
                 child: Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: color.withValues(alpha: 0.25)),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: scheme.outlineVariant),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1184,10 +1180,10 @@ class _DashboardPageState extends State<DashboardPage> {
                                     width: 9,
                                     height: 9,
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFF2E7D32),
+                                      color: scheme.primary,
                                       shape: BoxShape.circle,
                                       border: Border.all(
-                                        color: Colors.white,
+                                        color: scheme.surface,
                                         width: 1.5,
                                       ),
                                     ),
@@ -1407,7 +1403,7 @@ class _DashboardPageState extends State<DashboardPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
             child: Material(
-              color: Colors.white,
+              color: scheme.surface,
               borderRadius: BorderRadius.circular(16),
               child: InkWell(
                 borderRadius: BorderRadius.circular(16),
@@ -1419,7 +1415,7 @@ class _DashboardPageState extends State<DashboardPage> {
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.grey.shade200),
+                    border: Border.all(color: scheme.outlineVariant),
                   ),
                   child: Row(
                     children: [
@@ -1545,26 +1541,26 @@ class _QuickActionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(14),
+      color: scheme.surface,
+      borderRadius: BorderRadius.circular(16),
       child: InkWell(
         key: cardKey,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 13),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
           decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.05),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: color.withValues(alpha: 0.2)),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: scheme.outlineVariant),
           ),
           child: Row(
             children: [
               Container(
                 padding: const EdgeInsets.all(9),
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.1),
+                  color: color.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Image.asset(
@@ -1584,8 +1580,8 @@ class _QuickActionCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -1594,8 +1590,8 @@ class _QuickActionCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 11,
-                        color: Colors.grey.shade600,
+                        fontSize: 12,
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
                   ],
