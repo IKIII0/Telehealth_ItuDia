@@ -4,8 +4,11 @@ import 'package:go_router/go_router.dart';
 import 'package:Telehealth/core/routing/app_routes.dart';
 import 'package:Telehealth/core/widgets/async_state.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
+import 'package:Telehealth/data/models/consultation_session.dart';
 import 'package:Telehealth/data/models/doctor.dart';
+import 'package:Telehealth/data/models/doctor_review.dart';
 import 'package:Telehealth/data/repositories/doctor_repository.dart';
+import 'package:Telehealth/data/repositories/review_repository.dart';
 
 /// Halaman detail dokter.
 ///
@@ -64,7 +67,7 @@ class _DoctorDetailPageState extends State<DoctorDetailPage> {
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
+      backgroundColor: scheme.surface,
       appBar: AppBar(
         backgroundColor: scheme.primary,
         foregroundColor: Colors.white,
@@ -80,12 +83,58 @@ class _DoctorDetailPageState extends State<DoctorDetailPage> {
   }
 }
 
-class _DoctorDetailContent extends StatelessWidget {
-  final Doctor doctor;
-
+class _DoctorDetailContent extends StatefulWidget {
   const _DoctorDetailContent({required this.doctor});
 
-  // ── helpers ────────────────────────────────────────────────────────────────
+  final Doctor doctor;
+
+  @override
+  State<_DoctorDetailContent> createState() => _DoctorDetailContentState();
+}
+
+class _DoctorDetailContentState extends State<_DoctorDetailContent> {
+  Doctor get doctor => widget.doctor;
+
+  List<DoctorReview> _reviews = const [];
+  List<ConsultationSession> _reviewable = const [];
+  bool _loadingReviews = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadReviews();
+  }
+
+  Future<void> _loadReviews() async {
+    try {
+      final reviews = await ReviewRepository.instance.fetchForDoctor(doctor.id);
+      final reviewable = await ReviewRepository.instance.reviewableSessions(
+        doctorName: doctor.name,
+      );
+      if (!mounted) return;
+      setState(() {
+        _reviews = reviews;
+        _reviewable = reviewable;
+        _loadingReviews = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingReviews = false);
+    }
+  }
+
+  double? get _averageRating {
+    if (_reviews.isEmpty) return null;
+    final total = _reviews.fold<int>(0, (sum, r) => sum + r.rating);
+    return total / _reviews.length;
+  }
+
+  String get _ratingText {
+    final avg = _averageRating;
+    return avg == null ? '—' : avg.toStringAsFixed(1);
+  }
+
+  // ── helpers ────────────────────────────────────────────
 
   String _formatPrice(int price) {
     final str = price.toString();
@@ -115,7 +164,7 @@ class _DoctorDetailContent extends StatelessWidget {
     final int consultPrice = doctor.price;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
+      backgroundColor: scheme.surface,
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
@@ -193,7 +242,7 @@ class _DoctorDetailContent extends StatelessWidget {
                           if (doctor.rating > 0) ...[
                             _HeaderChip(
                               icon: Icons.star_rounded,
-                              label: doctor.rating.toStringAsFixed(1),
+                              label: _ratingText,
                               iconColor: Colors.amber,
                             ),
                             const SizedBox(width: 8),
@@ -259,13 +308,14 @@ class _DoctorDetailContent extends StatelessWidget {
   // ── Stats Row ──────────────────────────────────────────────────────────────
 
   Widget _buildStatsCard(Color accentColor) {
+    final reviewCount = _reviews.length;
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       padding: const EdgeInsets.symmetric(vertical: 15),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: scheme.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: scheme.outlineVariant),
       ),
       child: Row(
         children: [
@@ -273,7 +323,7 @@ class _DoctorDetailContent extends StatelessWidget {
             child: _StatItem(
               icon: Icons.star_rounded,
               iconColor: Colors.amber,
-              value: doctor.rating.toStringAsFixed(1),
+              value: _ratingText,
               label: 'Rating',
             ),
           ),
@@ -289,19 +339,10 @@ class _DoctorDetailContent extends StatelessWidget {
           const _VertDivider(),
           Expanded(
             child: _StatItem(
-              icon: Icons.people_outline_rounded,
+              icon: Icons.chat_outline_rounded,
               iconColor: accentColor,
-              value: '1.2K',
-              label: 'Pasien',
-            ),
-          ),
-          const _VertDivider(),
-          Expanded(
-            child: _StatItem(
-              icon: Icons.bolt_rounded,
-              iconColor: accentColor,
-              value: '98%',
-              label: 'Respons',
+              value: '$reviewCount',
+              label: 'Ulasan',
             ),
           ),
         ],
@@ -316,9 +357,9 @@ class _DoctorDetailContent extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: scheme.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: scheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -346,13 +387,6 @@ class _DoctorDetailContent extends StatelessWidget {
             color: Theme.of(context).colorScheme.primary,
             label: 'Pendidikan',
             value: doctor.education,
-          ),
-          const SizedBox(height: 10),
-          _InfoRow(
-            icon: Icons.verified_outlined,
-            color: Theme.of(context).colorScheme.primary,
-            label: 'No. STR',
-            value: 'STR-2024-${doctor.experience * 1357}',
           ),
         ],
       ),
@@ -387,9 +421,9 @@ class _DoctorDetailContent extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: scheme.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: scheme.outlineVariant),
       ),
       child: Column(
         children: [
@@ -427,109 +461,198 @@ class _DoctorDetailContent extends StatelessWidget {
   // ── Review Cards ───────────────────────────────────────────────────────────
 
   List<Widget> _buildReviewCards() {
-    const reviews = [
-      {
-        'name': 'Andi Wijaya',
-        'rating': 5,
-        'comment':
-            'Dokternya sangat ramah dan penjelasannya detail sekali. Saya merasa nyaman berkonsultasi dan masalah saya terselesaikan!',
-        'date': '20 Sep 2024',
-        'initials': 'AW',
-        'colorVal': 0xFF6B7280,
-      },
-      {
-        'name': 'Rina Sari',
-        'rating': 5,
-        'comment':
-            'Responsif dan profesional. Dokter langsung mengerti keluhan saya dan memberikan solusi yang tepat.',
-        'date': '15 Sep 2024',
-        'initials': 'RS',
-        'colorVal': 0xFFD81B60,
-      },
-      {
-        'name': 'Doni Pratama',
-        'rating': 4,
-        'comment':
-            'Dokter yang baik, penjelasan mudah dipahami. Antrian agak lama tapi pelayanannya memuaskan.',
-        'date': '10 Sep 2024',
-        'initials': 'DP',
-        'colorVal': 0xFF00897B,
-      },
-    ];
-
-    return reviews.map((review) {
-      final color = Color(review['colorVal'] as int);
-      return Container(
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.grey.shade200, width: 1),
+    if (_loadingReviews) {
+      return const [
+        Padding(
+          padding: EdgeInsets.symmetric(vertical: 12),
+          child: Center(
+            child: SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                CircleAvatar(
-                  radius: 18,
-                  backgroundColor: color.withValues(alpha: 0.15),
-                  child: Text(
-                    review['initials'] as String,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: color,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        review['name'] as String,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                          color: Colors.black87,
-                        ),
-                      ),
-                      Row(
-                        children: List.generate(5, (i) {
-                          return Icon(
-                            i < (review['rating'] as int)
-                                ? Icons.star_rounded
-                                : Icons.star_outline_rounded,
-                            color: Colors.amber,
-                            size: 14,
-                          );
-                        }),
-                      ),
-                    ],
-                  ),
-                ),
-                Text(
-                  review['date'] as String,
-                  style: const TextStyle(color: Colors.grey, fontSize: 11),
-                ),
-              ],
+      ];
+    }
+
+    final widgets = <Widget>[];
+    if (_reviewable.isNotEmpty) {
+      widgets.add(_buildWriteReviewButton());
+    }
+
+    if (_reviews.isEmpty) {
+      widgets.add(
+        Container(
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: scheme.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          child: Text(
+            'Belum ada ulasan. Ulasan muncul setelah pasien '
+            'menyelesaikan konsultasi dengan dokter ini.',
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.5,
+              color: Colors.grey.shade700,
             ),
-            const SizedBox(height: 10),
-            Text(
-              review['comment'] as String,
-              style: const TextStyle(
-                fontSize: 13,
-                height: 1.5,
-                color: Colors.black87,
-              ),
-            ),
-          ],
+          ),
         ),
       );
-    }).toList();
+      return widgets;
+    }
+
+    for (final review in _reviews) {
+      widgets.add(_buildReviewCard(review));
+    }
+    return widgets;
+  }
+
+  Widget _buildWriteReviewButton() {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: SizedBox(
+        width: double.infinity,
+        height: 44,
+        child: FilledButton.icon(
+          onPressed: _openReviewSheet,
+          icon: const Icon(Icons.rate_review_outlined, size: 18),
+          label: const Text('Beri Ulasan'),
+          style: FilledButton.styleFrom(
+            backgroundColor: scheme.primary,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReviewCard(DoctorReview review) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: scheme.primary.withValues(alpha: 0.10),
+                child: Text(
+                  review.initials,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.primary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      review.patientName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
+                    ),
+                    Row(
+                      children: List.generate(5, (i) {
+                        return Icon(
+                          i < review.rating
+                              ? Icons.star_rounded
+                              : Icons.star_outline_rounded,
+                          color: Colors.amber,
+                          size: 14,
+                        );
+                      }),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                _formatReviewDate(review.createdAt),
+                style: TextStyle(color: Colors.grey.shade500, fontSize: 11),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            review.comment,
+            style: const TextStyle(fontSize: 13, height: 1.5),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatReviewDate(DateTime date) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
+    ];
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
+  }
+
+  Future<void> _openReviewSheet() async {
+    final session = _reviewable.first;
+    final result = await showModalBottomSheet<_ReviewResult>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _ReviewSheet(
+        doctorName: doctor.name,
+        sessionDate: session.completedAt ?? session.startedAt,
+      ),
+    );
+    if (result == null || !mounted) return;
+
+    try {
+      await ReviewRepository.instance.submit(
+        doctorId: doctor.id,
+        doctorName: doctor.name,
+        session: session,
+        rating: result.rating,
+        comment: result.comment,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      showAppSnack(context, 'Gagal mengirim ulasan', success: false);
+      return;
+    }
+
+    if (!mounted) return;
+    showAppSnack(context, 'Terima kasih atas ulasan Anda');
+    await _loadReviews();
   }
 
   // ── Bottom Bar ─────────────────────────────────────────────────────────────
@@ -868,6 +991,157 @@ class _InfoRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Hasil pengisian form ulasan.
+class _ReviewResult {
+  const _ReviewResult({required this.rating, required this.comment});
+
+  final int rating;
+  final String comment;
+}
+
+/// Bottom sheet "Beri Ulasan" untuk dokter.
+class _ReviewSheet extends StatefulWidget {
+  const _ReviewSheet({required this.doctorName, required this.sessionDate});
+
+  final String doctorName;
+  final DateTime sessionDate;
+
+  @override
+  State<_ReviewSheet> createState() => _ReviewSheetState();
+}
+
+class _ReviewSheetState extends State<_ReviewSheet> {
+  final TextEditingController _commentCtrl = TextEditingController();
+  int _rating = 5;
+  String? _error;
+
+  @override
+  void dispose() {
+    _commentCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final comment = _commentCtrl.text.trim();
+    if (comment.length < 3) {
+      setState(() => _error = 'Tulis ulasan minimal 3 karakter.');
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    Navigator.of(context).pop(_ReviewResult(rating: _rating, comment: comment));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: Container(
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: scheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Beri Ulasan',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              widget.doctorName,
+              style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: List.generate(5, (i) {
+                final filled = i < _rating;
+                return IconButton(
+                  onPressed: () => setState(() => _rating = i + 1),
+                  iconSize: 36,
+                  tooltip: '${i + 1} bintang',
+                  icon: Icon(
+                    filled ? Icons.star_rounded : Icons.star_outline_rounded,
+                    color: filled ? Colors.amber : scheme.outlineVariant,
+                  ),
+                );
+              }),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _commentCtrl,
+              minLines: 3,
+              maxLines: 5,
+              textInputAction: TextInputAction.newline,
+              decoration: InputDecoration(
+                hintText: 'Ceritakan pengalaman konsultasi Anda...',
+                filled: true,
+                fillColor: scheme.surfaceContainerHighest.withValues(
+                  alpha: 0.5,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(color: scheme.outlineVariant),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(color: scheme.outlineVariant),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide(color: scheme.primary, width: 1.5),
+                ),
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _error!,
+                style: TextStyle(fontSize: 12, color: scheme.error),
+              ),
+            ],
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: FilledButton(
+                onPressed: _submit,
+                style: FilledButton.styleFrom(
+                  backgroundColor: scheme.primary,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text('Kirim Ulasan'),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
