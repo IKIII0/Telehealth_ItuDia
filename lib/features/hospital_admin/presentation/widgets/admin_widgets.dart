@@ -1,7 +1,43 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import 'package:Telehealth/data/models/hospital_admin.dart';
 import 'package:Telehealth/features/hospital_admin/presentation/theme/admin_theme.dart';
+
+/// Ikon ilustrasi SVG untuk area admin.
+///
+/// Dirancang selaras dengan ikon pasien/dokter di `assets/icons` (berwarna
+/// dengan garis tebal). [fallback] dipakai bila aset gagal dimuat agar layout
+/// tetap utuh saat pengujian tanpa bundle aset.
+class AdminIcon extends StatelessWidget {
+  const AdminIcon(
+    this.asset, {
+    super.key,
+    this.size = 20,
+    this.fallback = Icons.circle_outlined,
+    this.semanticLabel,
+  });
+
+  /// Path aset SVG, mis. `'assets/icons/admin_dashboard.svg'`.
+  final String asset;
+
+  final double size;
+  final IconData fallback;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return SvgPicture.asset(
+      asset,
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      semanticsLabel: semanticLabel,
+      placeholderBuilder: (context) => Icon(fallback, size: size),
+      errorBuilder: (context, error, stackTrace) => Icon(fallback, size: size),
+    );
+  }
+}
 
 /// Header halaman admin: judul, deskripsi singkat, dan aksi di kanan.
 ///
@@ -161,7 +197,8 @@ class AdminStatCard extends StatelessWidget {
     required this.label,
     required this.value,
     required this.caption,
-    required this.icon,
+    this.icon,
+    this.iconAsset,
     required this.accent,
     this.highlight = false,
   });
@@ -169,7 +206,10 @@ class AdminStatCard extends StatelessWidget {
   final String label;
   final String value;
   final String caption;
-  final IconData icon;
+  final IconData? icon;
+
+  /// Path ikon SVG (`assets/icons/...`). Bila diisi, menggantikan [icon].
+  final String? iconAsset;
   final Color accent;
   final bool highlight;
 
@@ -205,7 +245,17 @@ class AdminStatCard extends StatelessWidget {
                   color: accent.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(11),
                 ),
-                child: Icon(icon, size: 20, color: accent),
+                child: iconAsset != null
+                    ? AdminIcon(
+                        iconAsset!,
+                        size: 23,
+                        fallback: icon ?? Icons.circle_outlined,
+                      )
+                    : Icon(
+                        icon ?? Icons.circle_outlined,
+                        size: 20,
+                        color: accent,
+                      ),
               ),
               const Spacer(),
               if (highlight)
