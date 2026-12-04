@@ -21,8 +21,8 @@ class NotificationFollowUpOutcome {
 
 /// Modal "Tindak Lanjut & Kirim Pengingat" untuk satu peringatan real-time.
 ///
-/// Admin dapat memilih target penerima (pasien dan/atau keluarga), mengedit
-/// template pesan, lalu mengirim push notification atau membuka WhatsApp.
+/// Admin dapat mengedit template pesan, lalu mengirim push notification ke
+/// aplikasi pasien atau membuka WhatsApp keluarga sebagai jalur cadangan.
 class NotificationFollowUpDialog extends StatefulWidget {
   const NotificationFollowUpDialog({
     super.key,
@@ -63,8 +63,6 @@ class _NotificationFollowUpDialogState
     extends State<NotificationFollowUpDialog> {
   final TextEditingController _message = TextEditingController();
 
-  bool _toPatient = true;
-  bool _toFamily = true;
   bool _sending = false;
   bool _loadingMeds = false;
   bool _messageEdited = false;
@@ -76,7 +74,6 @@ class _NotificationFollowUpDialogState
   @override
   void initState() {
     super.initState();
-    _toFamily = _familyAvailable;
     _message.text = _buildTemplate();
     _message.addListener(_onMessageChanged);
     _loadMedications();
@@ -113,11 +110,13 @@ class _NotificationFollowUpDialogState
   String _buildTemplate() {
     final name = widget.patient.name;
     final date = adminFormatDateTime(widget.alert.createdAt);
-    final meds = _medications.isEmpty ? 'rutin Anda' : _medications.join(', ');
+    final meds = _medications.isEmpty
+        ? 'obat rutin Anda'
+        : _medications.join('; ');
 
     if (widget.alert.type == AlertType.missedDose) {
-      return 'Halo $name/Keluarga, jadwal minum obat $meds pada $date tercatat '
-          'terlewat. Mohon segera diminum sesuai anjuran dokter demi '
+      return 'Halo $name/Keluarga, jadwal minum obat berikut tercatat terlewat '
+          'pada $date: $meds. Mohon segera diminum sesuai anjuran dokter demi '
           'kelancaran pemulihan pasca rawat inap.';
     }
     return 'Halo $name/Keluarga, tim medis RS telah menerima laporan keluhan '
@@ -139,18 +138,8 @@ class _NotificationFollowUpDialogState
     });
   }
 
-  String get _recipientTarget {
-    if (_toPatient && _toFamily) return 'both';
-    if (_toFamily) return 'family';
-    return 'patient';
-  }
-
   Future<void> _sendPush() async {
     if (_sending) return;
-    if (!_toPatient && !_toFamily) {
-      setState(() => _error = 'Pilih minimal satu penerima notifikasi.');
-      return;
-    }
     if (_message.text.trim().isEmpty) {
       setState(() => _error = 'Isi pesan pengingat wajib diisi.');
       return;
@@ -168,7 +157,7 @@ class _NotificationFollowUpDialogState
                 ? widget.patient.patientUid
                 : widget.patient.id,
             alertReferenceId: widget.alert.id,
-            recipientTarget: _recipientTarget,
+            recipientTarget: 'patient',
             deliveryChannel: 'push_notification',
             title: _title,
             message: _message.text.trim(),
@@ -381,32 +370,6 @@ class _NotificationFollowUpDialogState
                       statusColor: statusColor,
                     ),
                     const SizedBox(height: 20),
-                    const _SectionLabel('Penerima Notifikasi'),
-                    const SizedBox(height: 8),
-                    _RecipientTile(
-                      value: _toPatient,
-                      enabled: !_sending,
-                      icon: Icons.person_outline_rounded,
-                      title: 'Kirim ke HP Pasien',
-                      subtitle: 'Push notification ke aplikasi pasien',
-                      onChanged: (value) => setState(() => _toPatient = value),
-                    ),
-                    _RecipientTile(
-                      value: _toFamily,
-                      enabled: !_sending && _familyAvailable,
-                      icon: Icons.family_restroom_rounded,
-                      title: 'Kirim ke HP Keluarga / Wali Pasien',
-                      subtitle: _familyAvailable
-                          ? [
-                              if (widget.patient.familyName.isNotEmpty)
-                                widget.patient.familyName,
-                              if (widget.patient.familyPhone.isNotEmpty)
-                                widget.patient.familyPhone,
-                            ].join(' • ')
-                          : 'Kontak keluarga belum terdaftar',
-                      onChanged: (value) => setState(() => _toFamily = value),
-                    ),
-                    const SizedBox(height: 18),
                     Row(
                       children: [
                         const _SectionLabel('Template Pesan Pengingat'),
@@ -474,9 +437,9 @@ class _NotificationFollowUpDialogState
                         SizedBox(width: 7),
                         Expanded(
                           child: Text(
-                            'Push notification dikirim ke aplikasi pasien dan/atau '
-                            'keluarga. Gunakan WhatsApp sebagai jalur cadangan '
-                            'bila keluarga belum memasang aplikasi.',
+                            'Push notification dikirim ke aplikasi pasien. '
+                            'Gunakan WhatsApp sebagai jalur cadangan bila '
+                            'keluarga belum memasang aplikasi.',
                             style: TextStyle(
                               fontSize: 11.5,
                               height: 1.4,
@@ -652,86 +615,6 @@ class _SectionLabel extends StatelessWidget {
         fontSize: 12.5,
         fontWeight: FontWeight.w700,
         color: AdminColors.textPrimary,
-      ),
-    );
-  }
-}
-
-class _RecipientTile extends StatelessWidget {
-  const _RecipientTile({
-    required this.value,
-    required this.enabled,
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onChanged,
-  });
-
-  final bool value;
-  final bool enabled;
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: enabled ? () => onChanged(!value) : null,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: value && enabled
-              ? AdminColors.primary.withValues(alpha: 0.06)
-              : AdminColors.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: value && enabled ? AdminColors.primary : AdminColors.border,
-          ),
-        ),
-        child: Row(
-          children: [
-            Icon(
-              icon,
-              size: 18,
-              color: enabled ? AdminColors.primary : AdminColors.textMuted,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: enabled
-                          ? AdminColors.textPrimary
-                          : AdminColors.textMuted,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: AdminColors.textMuted,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Checkbox(
-              value: value,
-              onChanged: enabled
-                  ? (checked) => onChanged(checked ?? false)
-                  : null,
-            ),
-          ],
-        ),
       ),
     );
   }
