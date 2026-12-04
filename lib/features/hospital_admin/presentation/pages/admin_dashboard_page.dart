@@ -92,7 +92,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
       alert: alert,
       patient: patient,
       loadMedications: () => HospitalAdminRepository.instance
-          .fetchActiveMedicationNames(patient.id),
+          .fetchMissedMedicationNames(patient.id),
     );
     if (!mounted || outcome == null) return;
 
