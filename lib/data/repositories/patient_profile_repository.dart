@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:Telehealth/core/supabase/supabase_config.dart';
@@ -52,6 +54,52 @@ class PatientProfileRepository {
       SupabaseConfig.firebaseAuthClient ?? SupabaseConfig.client;
 
   String? get _uid => AuthRepository.instance.currentUser?.id;
+
+  static const _avatarBucket = 'patient-avatars';
+  static const maxAvatarBytes = 5 * 1024 * 1024;
+
+  Future<Uint8List?> loadAvatar() async {
+    final db = SupabaseConfig.firebaseAuthClient;
+    final uid = _uid;
+    if (db == null || uid == null) return null;
+    try {
+      return await db.storage.from(_avatarBucket).download('$uid/avatar');
+    } on StorageException catch (error) {
+      if (error.statusCode == '404') return null;
+      rethrow;
+    }
+  }
+
+  Future<void> saveAvatar(Uint8List bytes, {required String accountId}) async {
+    final db = SupabaseConfig.firebaseAuthClient;
+    if (db == null || _uid != accountId) {
+      throw StateError('Masuk kembali untuk menyimpan foto profil.');
+    }
+    if (bytes.length > maxAvatarBytes) {
+      throw const FormatException('Ukuran foto maksimal 5 MB.');
+    }
+    final contentType = _avatarContentType(bytes);
+    await db.storage
+        .from(_avatarBucket)
+        .uploadBinary(
+          '$accountId/avatar',
+          bytes,
+          fileOptions: FileOptions(upsert: true, contentType: contentType),
+        );
+  }
+
+  static String _avatarContentType(Uint8List bytes) {
+    bool startsWith(List<int> signature) =>
+        bytes.length >= signature.length &&
+        Iterable<int>.generate(
+          signature.length,
+        ).every((index) => bytes[index] == signature[index]);
+    if (startsWith(const [0xff, 0xd8, 0xff])) return 'image/jpeg';
+    if (startsWith(const [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
+      return 'image/png';
+    }
+    throw const FormatException('Pilih foto JPG atau PNG.');
+  }
 
   /// Profil akun aktif, atau `null` bila offline/belum tersinkron.
   Future<PatientProfile?> load() async {
