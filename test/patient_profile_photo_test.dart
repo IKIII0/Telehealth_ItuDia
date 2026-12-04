@@ -13,13 +13,14 @@ void main() {
       await tester.pumpWidget(const MaterialApp(home: ProfilePage()));
       await tester.pump();
 
-      final label = find.text('Ganti foto profil');
-      expect(label.hitTestable(), findsOneWidget);
-      final button = find.ancestor(
-        of: label,
-        matching: find.byWidgetPredicate((widget) => widget is TextButton),
+      final button = find.widgetWithIcon(
+        IconButton,
+        Icons.photo_camera_outlined,
       );
-      expect(tester.widget<TextButton>(button).onPressed, isNull);
+      expect(button.hitTestable(), findsOneWidget);
+      expect(tester.widget<IconButton>(button).tooltip, 'Ganti foto profil');
+      expect(tester.widget<IconButton>(button).onPressed, isNull);
+      expect(find.text('Ganti foto profil'), findsNothing);
       expect(
         tester.widget<CircleAvatar>(find.byType(CircleAvatar)).foregroundImage,
         isNull,
