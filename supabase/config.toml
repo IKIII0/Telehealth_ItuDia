@@ -1,0 +1,2 @@
+[functions.symptom-summary]
+verify_jwt = false

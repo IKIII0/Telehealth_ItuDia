@@ -45,7 +45,7 @@ import 'package:Telehealth/features/symptom_checker/presentation/pages/symptom_c
 /// Satu instance [router] dipakai oleh `MaterialApp.router` agar konfigurasi
 /// tidak dibuat ulang pada setiap rebuild.
 ///
-/// Tab utama pasien (Dashboard, Cek Gejala, Chat, Profil) dibungkus dalam
+/// Tab utama pasien (Dashboard, Chat, Profil) dibungkus dalam
 /// [StatefulShellRoute] agar [PatientShellScaffold] (beserta navbar-nya)
 /// tetap statis dan tidak hilang saat berpindah antar halaman tab.
 class AppRouter {
@@ -103,7 +103,8 @@ class AppRouter {
               GoRoute(
                 name: AppRoutes.patientDashboardName,
                 path: AppRoutes.patientDashboardPath,
-                builder: (context, state) => const DashboardPage(),
+                builder: (context, state) =>
+                    const DashboardPage(showAssistantShortcut: false),
               ),
             ],
           ),
