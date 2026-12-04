@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -47,8 +48,20 @@ class PatientProfile {
 
 /// Baca/tulis profil akun pasien di Supabase.
 class PatientProfileRepository {
-  PatientProfileRepository._();
-  static final PatientProfileRepository instance = PatientProfileRepository._();
+  PatientProfileRepository({SupabaseClient? avatarClient})
+    : _avatarClientOverride = avatarClient;
+  static final PatientProfileRepository instance = PatientProfileRepository();
+
+  final SupabaseClient? _avatarClientOverride;
+  SupabaseClient? get _avatarClient =>
+      _avatarClientOverride ?? SupabaseConfig.firebaseAuthClient;
+
+  final _avatarChanges = StreamController<(String, Uint8List)>.broadcast();
+
+  Stream<Uint8List> watchAvatarChanges(String accountId) => _avatarChanges
+      .stream
+      .where((change) => change.$1 == accountId)
+      .map((change) => change.$2);
 
   SupabaseClient? get _db =>
       SupabaseConfig.firebaseAuthClient ?? SupabaseConfig.client;
@@ -59,7 +72,7 @@ class PatientProfileRepository {
   static const maxAvatarBytes = 5 * 1024 * 1024;
 
   Future<Uint8List?> loadAvatar() async {
-    final db = SupabaseConfig.firebaseAuthClient;
+    final db = _avatarClient;
     final uid = _uid;
     if (db == null || uid == null) return null;
     try {
@@ -71,7 +84,7 @@ class PatientProfileRepository {
   }
 
   Future<void> saveAvatar(Uint8List bytes, {required String accountId}) async {
-    final db = SupabaseConfig.firebaseAuthClient;
+    final db = _avatarClient;
     if (db == null || _uid != accountId) {
       throw StateError('Masuk kembali untuk menyimpan foto profil.');
     }
@@ -86,6 +99,7 @@ class PatientProfileRepository {
           bytes,
           fileOptions: FileOptions(upsert: true, contentType: contentType),
         );
+    if (_uid == accountId) _avatarChanges.add((accountId, bytes));
   }
 
   static String _avatarContentType(Uint8List bytes) {
