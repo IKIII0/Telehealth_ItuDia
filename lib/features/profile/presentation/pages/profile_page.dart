@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:Telehealth/core/routing/app_routes.dart';
 import 'package:Telehealth/core/widgets/app_dialogs.dart';
@@ -130,6 +131,17 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
       showAppSnack(context, 'Foto profil diperbarui.');
     } on FormatException catch (error) {
       if (mounted) showAppSnack(context, error.message, success: false);
+    } on StorageException catch (error) {
+      if (!mounted) return;
+      final message = switch (error.statusCode) {
+        '401' || '403' => 'Akses penyimpanan ditolak. Silakan masuk kembali.',
+        '404' => 'Penyimpanan foto profil belum tersedia.',
+        '413' => 'Ukuran foto maksimal 5 MB.',
+        _ => 'Foto profil gagal disimpan. Coba lagi.',
+      };
+      showAppSnack(context, message, success: false);
+    } on StateError catch (error) {
+      if (mounted) showAppSnack(context, error.message, success: false);
     } catch (_) {
       if (mounted) {
         showAppSnack(
@@ -237,49 +249,44 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
       ),
       child: Column(
         children: [
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.white,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.2),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-            ),
-            child: CircleAvatar(
-              radius: 52,
-              backgroundColor: scheme.primaryContainer,
-              foregroundImage: _avatar == null ? null : MemoryImage(_avatar!),
-              onForegroundImageError: _avatar == null ? null : (_, _) {},
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Image.asset(
-                  RoleBadge.patientIcon,
-                  filterQuality: FilterQuality.high,
+          Stack(
+            alignment: AlignmentDirectional.bottomEnd,
+            children: [
+              CircleAvatar(
+                radius: 52,
+                backgroundColor: scheme.primaryContainer,
+                foregroundImage: _avatar == null ? null : MemoryImage(_avatar!),
+                onForegroundImageError: _avatar == null ? null : (_, _) {},
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Image.asset(
+                    RoleBadge.patientIcon,
+                    filterQuality: FilterQuality.high,
+                  ),
                 ),
               ),
-            ),
+              IconButton.filledTonal(
+                tooltip: _savingAvatar ? 'Menyimpan foto' : 'Ganti foto profil',
+                onPressed:
+                    _savingAvatar || AuthRepository.instance.currentUser == null
+                    ? null
+                    : _changeAvatar,
+                style: IconButton.styleFrom(
+                  backgroundColor: scheme.surface,
+                  disabledBackgroundColor: scheme.surface,
+                  foregroundColor: scheme.primary,
+                  side: BorderSide(color: scheme.outlineVariant),
+                ),
+                icon: _savingAvatar
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.photo_camera_outlined, size: 18),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          TextButton.icon(
-            onPressed:
-                _savingAvatar || AuthRepository.instance.currentUser == null
-                ? null
-                : _changeAvatar,
-            style: TextButton.styleFrom(
-              foregroundColor: scheme.onPrimary,
-              disabledForegroundColor: scheme.onPrimary.withValues(alpha: 0.7),
-            ),
-            icon: const Icon(Icons.photo_outlined, size: 18),
-            label: Text(
-              _savingAvatar ? 'Memproses foto…' : 'Ganti foto profil',
-            ),
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 16),
           Text(
             _name,
             textAlign: TextAlign.center,
@@ -651,9 +658,28 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
         gender: result.gender,
         address: result.address,
       );
+    } on StateError catch (error) {
+      if (!mounted) return;
+      showAppSnack(context, error.message, success: false);
+      return;
+    } on PostgrestException catch (error) {
+      if (!mounted) return;
+      final message = switch (error.code) {
+        '42501' ||
+        'PGRST301' ||
+        'PGRST303' => 'Akses ditolak. Silakan masuk kembali.',
+        '23514' || '22007' => 'Periksa kembali data yang kamu masukkan.',
+        _ => 'Data profil gagal disimpan. Coba lagi.',
+      };
+      showAppSnack(context, message, success: false);
+      return;
     } catch (_) {
       if (!mounted) return;
-      showAppSnack(context, 'Gagal menyimpan profil', success: false);
+      showAppSnack(
+        context,
+        'Data profil gagal disimpan. Coba lagi.',
+        success: false,
+      );
       return;
     }
 

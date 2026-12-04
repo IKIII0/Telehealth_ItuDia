@@ -119,7 +119,7 @@ class PatientProfileRepository {
     }
   }
 
-  /// Simpan perubahan profil. Tanpa koneksi, perubahan hanya berlaku lokal.
+  /// Simpan perubahan profil dan pastikan baris akun benar-benar diperbarui.
   Future<void> save({
     required String name,
     required String phone,
@@ -129,9 +129,11 @@ class PatientProfileRepository {
   }) async {
     final db = _db;
     final uid = _uid;
-    if (db == null || uid == null) return;
+    if (uid == null)
+      throw StateError('Silakan masuk kembali untuk mengedit profil.');
+    if (db == null) throw StateError('Layanan profil belum tersedia.');
 
-    await db
+    final updated = await db
         .from('profiles')
         .update({
           'full_name': name,
@@ -141,7 +143,12 @@ class PatientProfileRepository {
           'address': _clean(address),
           'updated_at': DateTime.now().toUtc().toIso8601String(),
         })
-        .eq('id', uid);
+        .eq('id', uid)
+        .select('id')
+        .maybeSingle();
+    if (updated == null) {
+      throw StateError('Profil akun belum tersedia atau tidak bisa diubah.');
+    }
   }
 
   static String? _clean(String value) {
