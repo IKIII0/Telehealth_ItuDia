@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:Telehealth/core/widgets/patient_assistant_shortcut.dart';
 import 'package:Telehealth/core/widgets/patient_nav_bar.dart';
 
 /// Shell Scaffold untuk navigasi pasien dengan Bottom Navigation Bar yang di-anchor.
@@ -22,9 +21,7 @@ class PatientShellScaffold extends StatelessWidget {
       resizeToAvoidBottomInset: false,
       bottomNavigationBar: PatientNavBar(
         currentIndex: navigationShell.currentIndex,
-        trailing: MediaQuery.viewInsetsOf(context).bottom == 0
-            ? const PatientAssistantShortcut()
-            : null,
+
         onTap: (index) => navigationShell.goBranch(
           index,
           initialLocation: index == navigationShell.currentIndex,

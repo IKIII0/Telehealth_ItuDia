@@ -5,6 +5,7 @@ import 'package:Telehealth/core/events/app_events.dart';
 import 'package:Telehealth/core/routing/app_routes.dart';
 import 'package:Telehealth/core/widgets/app_dialogs.dart';
 import 'package:Telehealth/core/widgets/async_state.dart';
+import 'package:Telehealth/core/widgets/patient_assistant_shortcut.dart';
 import 'package:Telehealth/core/widgets/patient_nav_bar.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
 import 'package:Telehealth/data/models/consultation_session.dart';
@@ -238,7 +239,7 @@ class _ConversationListPageState extends State<ConversationListPage>
           ),
         ),
       ),
-      body: _buildBody(),
+      body: PatientAssistantBubble(startOnLeft: true, child: _buildBody()),
       bottomNavigationBar: widget.showNavBar
           ? const PatientNavBar(currentIndex: 2)
           : null,

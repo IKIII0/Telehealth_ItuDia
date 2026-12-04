@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/supabase/supabase_config.dart';
@@ -18,6 +20,10 @@ class JournalRepository {
   static final JournalRepository instance = JournalRepository._();
 
   int _counter = 0;
+  final _changes = StreamController<void>.broadcast();
+
+  /// Perubahan yang berhasil disimpan oleh aplikasi ini.
+  Stream<void> watchChanges() => _changes.stream;
 
   final List<JournalCategory> _categories = const [
     JournalCategory(
@@ -243,6 +249,7 @@ class JournalRepository {
           note: entry.note,
         );
         _entries.add(created);
+        _changes.add(null);
         return created;
       });
     }
@@ -252,7 +259,9 @@ class JournalRepository {
         .insert(_rowFromEntry(entry, uid))
         .select()
         .single();
-    return _entryFromRow(Map<String, dynamic>.from(row as Map));
+    final created = _entryFromRow(Map<String, dynamic>.from(row as Map));
+    _changes.add(null);
+    return created;
   }
 
   Future<JournalEntry> update(JournalEntry entry) async {
@@ -260,7 +269,10 @@ class JournalRepository {
     if (db == null) {
       return SimulatedApi.run(() {
         final index = _entries.indexWhere((e) => e.id == entry.id);
-        if (index != -1) _entries[index] = entry;
+        if (index != -1) {
+          _entries[index] = entry;
+          _changes.add(null);
+        }
         return entry;
       });
     }
@@ -273,15 +285,22 @@ class JournalRepository {
         .eq('id', entry.id)
         .select()
         .single();
-    return _entryFromRow(Map<String, dynamic>.from(row as Map));
+    final updated = _entryFromRow(Map<String, dynamic>.from(row as Map));
+    _changes.add(null);
+    return updated;
   }
 
   Future<void> delete(String id) async {
     final db = _db;
     if (db == null) {
-      await SimulatedApi.run(() => _entries.removeWhere((e) => e.id == id));
+      await SimulatedApi.run(() {
+        final count = _entries.length;
+        _entries.removeWhere((e) => e.id == id);
+        if (_entries.length != count) _changes.add(null);
+      });
       return;
     }
     await db.from('patient_vital_records').delete().eq('id', id);
+    _changes.add(null);
   }
 }

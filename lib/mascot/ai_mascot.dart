@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:Telehealth/mascot/mascot_controller.dart';
@@ -24,7 +25,7 @@ class AIMascot extends StatelessWidget {
           dimension: size,
           child: RepaintBoundary(
             child: controller == null
-                ? const _VectorMascot(state: MascotState.idle, animate: false)
+                ? _VectorMascot(state: MascotState.idle, animate: !reduceMotion)
                 : ListenableBuilder(
                     listenable: controller,
                     builder: (context, _) {
@@ -152,7 +153,9 @@ class _VectorMascot extends StatefulWidget {
 
 class _VectorMascotState extends State<_VectorMascot>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _motion = AnimationController(vsync: this);
+  late final AnimationController _motion = AnimationController(vsync: this)
+    ..addStatusListener(_handleMotionStatus);
+  Timer? _idleTimer;
 
   @override
   void initState() {
@@ -170,23 +173,48 @@ class _VectorMascotState extends State<_VectorMascot>
   }
 
   void _play() {
+    _idleTimer?.cancel();
     _motion.stop();
     final duration = switch (widget.state) {
-      MascotState.idle => Duration.zero,
+      MascotState.idle => const Duration(milliseconds: 480),
       MascotState.greeting => const Duration(milliseconds: 1000),
       MascotState.speaking => const Duration(milliseconds: 750),
       _ => const Duration(milliseconds: 650),
     };
-    if (!widget.animate || duration == Duration.zero) {
+    if (!widget.animate) {
       _motion.value = 1;
       return;
     }
     _motion.duration = duration;
+    if (widget.state == MascotState.idle) {
+      _motion.value = 0;
+      _idleTimer = Timer(const Duration(milliseconds: 1200), _playIdleGesture);
+    } else if (widget.state == MascotState.listening ||
+        widget.state == MascotState.thinking) {
+      _motion.repeat();
+    } else {
+      _motion.forward(from: 0);
+    }
+  }
+
+  void _playIdleGesture() {
+    if (!mounted || !widget.animate || widget.state != MascotState.idle) return;
     _motion.forward(from: 0);
+  }
+
+  void _handleMotionStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed ||
+        !widget.animate ||
+        widget.state != MascotState.idle) {
+      return;
+    }
+    _idleTimer?.cancel();
+    _idleTimer = Timer(const Duration(seconds: 3), _playIdleGesture);
   }
 
   @override
   void dispose() {
+    _idleTimer?.cancel();
     _motion.dispose();
     super.dispose();
   }
@@ -229,6 +257,8 @@ class _MascotPainter extends CustomPainter {
 
     if (state == MascotState.greeting || state == MascotState.success) {
       canvas.translate(0, -2.5 * motion);
+    } else if (state == MascotState.idle) {
+      canvas.translate(0, -5 * motion);
     }
     box(28, 78, 19, 17, 8, joint);
     box(53, 78, 19, 17, 8, joint);
@@ -251,8 +281,9 @@ class _MascotPainter extends CustomPainter {
     canvas.translate(50, 36);
     final tilt = switch (state) {
       MascotState.greeting => -0.10 * motion,
-      MascotState.listening => -0.09 * progress,
-      MascotState.thinking => 0.09 * progress,
+      MascotState.idle => 0.08 * motion,
+      MascotState.listening => -0.09 * motion,
+      MascotState.thinking => 0.09 * motion,
       MascotState.empathy || MascotState.error => 0.07 * progress,
       _ => 0.0,
     };
@@ -265,12 +296,12 @@ class _MascotPainter extends CustomPainter {
     box(22, 17, 56, 36, 13, visor);
 
     final blink = switch (state) {
-      MascotState.greeting || MascotState.listening =>
+      MascotState.idle || MascotState.greeting || MascotState.listening =>
         (1 - (progress - 0.55).abs() / 0.10).clamp(0.0, 1.0),
       _ => 0.0,
     };
-    final eyeX = state == MascotState.thinking ? 2 * progress : 0.0;
-    final eyeY = state == MascotState.thinking ? -2 * progress : 0.0;
+    final eyeX = state == MascotState.thinking ? 2 * motion : 0.0;
+    final eyeY = state == MascotState.thinking ? -2 * motion : 0.0;
     final eyeHeight = (state == MascotState.error ? 6 : 9) * (1 - 0.86 * blink);
     for (final x in [36.0, 64.0]) {
       box(x + eyeX - 4, 33 + eyeY - eyeHeight / 2, 8, eyeHeight, 4, light);

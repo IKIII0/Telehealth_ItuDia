@@ -1,14 +1,15 @@
+import 'dart:async';
+
+import 'package:Telehealth/core/routing/app_routes.dart';
+import 'package:Telehealth/data/repositories/auth_repository.dart';
+import 'package:Telehealth/mascot/ai_mascot.dart';
+import 'package:Telehealth/mascot/mascot_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import 'package:Telehealth/core/routing/app_routes.dart';
-import 'package:Telehealth/core/widgets/app_logo.dart';
-import 'package:Telehealth/data/repositories/auth_repository.dart';
-
 /// Splash Screen - Halaman pembuka aplikasi.
 ///
-/// Menampilkan logo dan nama aplikasi dengan animasi, lalu berpindah ke
-/// halaman login setelah jeda singkat.
+/// Menyapa dengan maskot lalu melanjutkan ke halaman awal sesuai sesi.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -16,46 +17,17 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _fadeAnimation;
-  late Animation<double> _scaleAnimation;
+class _SplashScreenState extends State<SplashScreen> {
+  final _mascot = MascotController()..greet();
+  late final Timer _navigationTimer;
 
   @override
   void initState() {
     super.initState();
-
-    _controller = AnimationController(
-      duration: const Duration(milliseconds: 2000),
-      vsync: this,
-    );
-
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.5, curve: Curves.easeIn),
-      ),
-    );
-
-    _scaleAnimation = Tween<double>(begin: 0.5, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.5, curve: Curves.easeOut),
-      ),
-    );
-
-    _controller.forward();
-
-    _navigateToLogin();
+    _navigationTimer = Timer(const Duration(seconds: 3), _continueToApp);
   }
 
-  Future<void> _navigateToLogin() async {
-    await Future<void>.delayed(const Duration(seconds: 3));
-    if (!mounted) {
-      return;
-    }
-
+  void _continueToApp() {
     final user = AuthRepository.instance.currentUser;
     if (user == null) {
       context.goNamed(AppRoutes.loginName);
@@ -66,7 +38,8 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   void dispose() {
-    _controller.dispose();
+    _navigationTimer.cancel();
+    _mascot.dispose();
     super.dispose();
   }
 
@@ -75,77 +48,35 @@ class _SplashScreenState extends State<SplashScreen>
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      body: Container(
-        color: scheme.primary,
+      backgroundColor: scheme.surface,
+      body: SafeArea(
         child: Center(
-          child: AnimatedBuilder(
-            animation: _controller,
-            builder: (context, child) {
-              return FadeTransition(
-                opacity: _fadeAnimation,
-                child: ScaleTransition(
-                  scale: _scaleAnimation,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      // Logo Icon
-                      Container(
-                        width: 128,
-                        height: 128,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(30),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.2),
-                              blurRadius: 20,
-                              offset: const Offset(0, 10),
-                            ),
-                          ],
-                        ),
-                        child: AppLogo(size: 96, color: scheme.primary),
-                      ),
-                      const SizedBox(height: 30),
-
-                      // App Name
-                      Text(
-                        'Telehealth',
-                        style: TextStyle(
-                          fontSize: 36,
-                          fontWeight: FontWeight.bold,
-                          color: scheme.onPrimary,
-                          letterSpacing: 1.5,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-
-                      // Tagline
-                      Text(
-                        'Kesehatan di Genggaman Anda',
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: scheme.onPrimary.withValues(alpha: 0.8),
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                      const SizedBox(height: 50),
-
-                      // Loading Indicator
-                      SizedBox(
-                        width: 40,
-                        height: 40,
-                        child: CircularProgressIndicator(
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            scheme.onPrimary,
-                          ),
-                          strokeWidth: 3,
-                        ),
-                      ),
-                    ],
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AIMascot(controller: _mascot, size: 164),
+                const SizedBox(height: 12),
+                Text(
+                  'Telehealth',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                    color: scheme.onSurface,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-              );
-            },
+                const SizedBox(height: 6),
+                Text(
+                  'Menyiapkan aplikasi…',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 14,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
