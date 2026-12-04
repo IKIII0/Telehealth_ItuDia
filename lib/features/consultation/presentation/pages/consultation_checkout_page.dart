@@ -14,9 +14,7 @@ import 'package:Telehealth/data/repositories/conversation_repository.dart';
 import 'package:Telehealth/data/repositories/doctor_repository.dart';
 
 /// Halaman checkout konsultasi (alur seperti Halodoc):
-///   1. Pilih profil pasien
-///   2. Pilih metode pembayaran
-///   3. Bayar → sesi chat langsung dibuka
+/// Konsultasi menggunakan akun pasien yang sedang masuk.
 ///
 /// Tidak ada penjadwalan; konsultasi dimulai segera setelah pembayaran.
 class ConsultationCheckoutPage extends StatefulWidget {
@@ -39,14 +37,12 @@ class ConsultationCheckoutPage extends StatefulWidget {
 class _ConsultationCheckoutPageState extends State<ConsultationCheckoutPage> {
   static const int _serviceFee = 2000;
 
-  late final List<_PatientProfile> _profiles;
   late final List<_PaymentMethod> _methods;
   final _complaintCtrl = TextEditingController();
 
   Doctor? _doctor;
   bool _loadingDoctor = false;
 
-  int _selectedProfile = 0;
   int _selectedMethod = 0;
   bool _paying = false;
 
@@ -60,24 +56,7 @@ class _ConsultationCheckoutPageState extends State<ConsultationCheckoutPage> {
   void initState() {
     super.initState();
     _doctor = widget.doctor;
-    final userName = AuthRepository.instance.currentUser?.name ?? 'Saya';
-    _profiles = [
-      _PatientProfile(
-        name: userName,
-        relation: 'Saya sendiri',
-        icon: Icons.person_rounded,
-      ),
-      const _PatientProfile(
-        name: 'Budi',
-        relation: 'Ayah • 54 tahun',
-        icon: Icons.man_rounded,
-      ),
-      const _PatientProfile(
-        name: 'Rina',
-        relation: 'Ibu • 49 tahun',
-        icon: Icons.woman_rounded,
-      ),
-    ];
+
     _methods = const [
       _PaymentMethod(
         label: 'Transfer Bank',
@@ -127,6 +106,7 @@ class _ConsultationCheckoutPageState extends State<ConsultationCheckoutPage> {
     try {
       // Simulasi proses pembayaran.
       await Future<void>.delayed(const Duration(milliseconds: 900));
+      if (!mounted) return;
 
       // Bila Supabase aktif, buat permintaan konsultasi sungguhan agar muncul
       // di dashboard dokter. Tanpa itu, aplikasi memakai alur simulasi chat.
@@ -144,7 +124,12 @@ class _ConsultationCheckoutPageState extends State<ConsultationCheckoutPage> {
           return;
         }
 
-        final profile = _profiles[_selectedProfile];
+        final patient = AuthRepository.instance.currentUser;
+        if (patient == null) {
+          setState(() => _paying = false);
+          showAppSnack(context, 'Silakan masuk kembali.', success: false);
+          return;
+        }
 
         // Satu konsultasi aktif per pasien.
         final active = await repo.findActiveSession();
@@ -159,8 +144,8 @@ class _ConsultationCheckoutPageState extends State<ConsultationCheckoutPage> {
         try {
           session = await repo.createRequest(
             doctorDirectoryId: doctor.id,
-            patientName: profile.name,
-            patientRelation: profile.relation,
+            patientName: patient.name,
+            patientRelation: 'Saya sendiri',
             complaint: complaint,
             consultationType: 'Chat Dokter',
             fee: _total,
@@ -365,12 +350,7 @@ class _ConsultationCheckoutPageState extends State<ConsultationCheckoutPage> {
         children: [
           _buildDoctorSummary(scheme, doctor),
           const SizedBox(height: 20),
-          _sectionLabel('Pilih profil pasien'),
-          const SizedBox(height: 8),
-          ..._profiles.asMap().entries.map(
-            (entry) => _buildProfileTile(entry.key, entry.value, scheme),
-          ),
-          const SizedBox(height: 20),
+
           _sectionLabel('Keluhan yang dikonsultasikan'),
           const SizedBox(height: 8),
           _buildComplaintField(),
@@ -534,69 +514,6 @@ class _ConsultationCheckoutPageState extends State<ConsultationCheckoutPage> {
     );
   }
 
-  Widget _buildProfileTile(
-    int index,
-    _PatientProfile profile,
-    ColorScheme scheme,
-  ) {
-    final selected = _selectedProfile == index;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => setState(() => _selectedProfile = index),
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: selected ? scheme.primary : Colors.grey.shade200,
-              width: selected ? 1.5 : 1,
-            ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: scheme.primary.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(profile.icon, size: 18, color: scheme.primary),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      profile.name,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                      ),
-                    ),
-                    Text(
-                      profile.relation,
-                      style: TextStyle(fontSize: 11, color: Colors.grey[600]),
-                    ),
-                  ],
-                ),
-              ),
-              Radio<int>(
-                value: index,
-                groupValue: _selectedProfile,
-                activeColor: scheme.primary,
-                onChanged: (value) => setState(() => _selectedProfile = value!),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildMethodTile(
     int index,
     _PaymentMethod method,
@@ -702,18 +619,6 @@ class _ConsultationCheckoutPageState extends State<ConsultationCheckoutPage> {
       ],
     );
   }
-}
-
-class _PatientProfile {
-  const _PatientProfile({
-    required this.name,
-    required this.relation,
-    required this.icon,
-  });
-
-  final String name;
-  final String relation;
-  final IconData icon;
 }
 
 class _PaymentMethod {
