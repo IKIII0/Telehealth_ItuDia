@@ -1,5 +1,5 @@
 import 'dart:typed_data';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -15,6 +15,7 @@ import 'package:Telehealth/data/repositories/patient_profile_repository.dart';
 import 'package:Telehealth/data/repositories/patient_notification_preferences.dart';
 import 'package:Telehealth/features/profile/presentation/pages/profile_help_page.dart';
 import 'package:Telehealth/features/profile/presentation/pages/profile_password_page.dart';
+import 'package:Telehealth/features/profile/presentation/pages/profile_photo_crop_page.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key, this.showNavBar = false});
@@ -106,9 +107,7 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   Future<void> _changeAvatar() async {
     final accountId = AuthRepository.instance.currentUser?.id;
     if (accountId == null || _savingAvatar) return;
-    final user = FirebaseAuth.instance.currentUser;
-    final result = await user?.getIdTokenResult(true);
-    debugPrint('Role Firebase: ${result?.claims?['role'] ?? '(tidak ada)'}');
+
     setState(() => _savingAvatar = true);
     try {
       final photo = await ImagePicker().pickImage(
@@ -122,8 +121,33 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
       if (await photo.length() > PatientProfileRepository.maxAvatarBytes) {
         throw const FormatException('Ukuran foto maksimal 5 MB.');
       }
-      final bytes = await photo.readAsBytes();
+      final original = await photo.readAsBytes();
       if (!mounted) return;
+      final codec = await ui.instantiateImageCodecWithSize(
+        await ui.ImmutableBuffer.fromUint8List(original),
+        getTargetSize: (width, height) => width >= height
+            ? ui.TargetImageSize(width: width > 800 ? 800 : width)
+            : ui.TargetImageSize(height: height > 800 ? 800 : height),
+      );
+      final ui.Image image;
+      try {
+        image = (await codec.getNextFrame()).image;
+      } finally {
+        codec.dispose();
+      }
+      final Uint8List? bytes;
+      try {
+        if (!mounted || AuthRepository.instance.currentUser?.id != accountId)
+          return;
+        final route = MaterialPageRoute<Uint8List>(
+          builder: (_) => ProfilePhotoCropPage(image: image),
+        );
+        bytes = await Navigator.of(context, rootNavigator: true).push(route);
+        await route.completed;
+      } finally {
+        image.dispose();
+      }
+      if (!mounted || bytes == null) return;
       await PatientProfileRepository.instance.saveAvatar(
         bytes,
         accountId: accountId,
