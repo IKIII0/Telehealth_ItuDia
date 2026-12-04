@@ -1,5 +1,5 @@
 import 'dart:typed_data';
-
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -106,6 +106,9 @@ class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   Future<void> _changeAvatar() async {
     final accountId = AuthRepository.instance.currentUser?.id;
     if (accountId == null || _savingAvatar) return;
+    final user = FirebaseAuth.instance.currentUser;
+    final result = await user?.getIdTokenResult(true);
+    debugPrint('Role Firebase: ${result?.claims?['role'] ?? '(tidak ada)'}');
     setState(() => _savingAvatar = true);
     try {
       final photo = await ImagePicker().pickImage(
