@@ -152,7 +152,40 @@ class _HospitalAdminShellScaffoldState
                     child: Column(
                       children: [
                         if (isWide) _buildTopBar(context),
-                        Expanded(child: widget.navigationShell),
+                        Expanded(
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              // Ornamen latar medis untuk seluruh halaman admin,
+                              // senada dengan latar ilustrasi pasien/dokter.
+                              // Samar dan di tengah agar tidak mengganggu
+                              // keterbacaan konten.
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: LayoutBuilder(
+                                    builder: (context, constraints) {
+                                      final side = (constraints.maxWidth * 0.42)
+                                          .clamp(280.0, 560.0)
+                                          .toDouble();
+                                      return Center(
+                                        child: Opacity(
+                                          opacity: 0.06,
+                                          child: AdminIcon(
+                                            'assets/icons/admin_hospital.svg',
+                                            size: side,
+                                            fallback:
+                                                Icons.local_hospital_rounded,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
+                              widget.navigationShell,
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -553,19 +586,26 @@ class _SidebarItem extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             child: Row(
               children: [
-                iconAsset != null
-                    ? AdminIcon(
-                        iconAsset!,
-                        size: 22,
-                        fallback: selected ? selectedIcon : icon,
-                      )
-                    : Icon(
-                        selected ? selectedIcon : icon,
-                        size: 19,
-                        color: selected
-                            ? Colors.white
-                            : AdminColors.sidebarMuted,
-                      ),
+                Container(
+                  width: 30,
+                  height: 30,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: iconAsset != null
+                      ? AdminIcon(
+                          iconAsset!,
+                          size: 21,
+                          fallback: selected ? selectedIcon : icon,
+                        )
+                      : Icon(
+                          selected ? selectedIcon : icon,
+                          size: 18,
+                          color: AdminColors.primary,
+                        ),
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
