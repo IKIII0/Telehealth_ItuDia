@@ -338,15 +338,27 @@ class MedicationRepository {
 
     final rows = await db
         .from('medication_schedules')
-        .select('id, taken')
+        .select('id, taken, taken_at')
         .eq('medication_id', medicationId)
         .order('position', ascending: true);
 
     if (scheduleIndex < 0 || scheduleIndex >= rows.length) return;
     final row = rows[scheduleIndex];
+    final takenAt = DateTime.tryParse((row['taken_at'] ?? '').toString());
+    final takenToday =
+        (row['taken'] as bool? ?? false) &&
+        takenAt != null &&
+        DateUtils.isSameDay(takenAt.toLocal(), DateTime.now());
+    final nextTaken = !takenToday;
+
     await db
         .from('medication_schedules')
-        .update({'taken': !(row['taken'] as bool? ?? false)})
+        .update({
+          'taken': nextTaken,
+          'taken_at': nextTaken
+              ? DateTime.now().toUtc().toIso8601String()
+              : null,
+        })
         .eq('id', row['id'].toString());
   }
 
@@ -364,6 +376,9 @@ class MedicationRepository {
           'period': schedules[i].time,
           'hour': schedules[i].hour,
           'taken': schedules[i].taken,
+          'taken_at': schedules[i].taken
+              ? DateTime.now().toUtc().toIso8601String()
+              : null,
         },
     ]);
   }
