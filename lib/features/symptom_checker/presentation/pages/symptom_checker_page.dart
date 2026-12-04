@@ -35,7 +35,7 @@ class _SymptomCheckerPageState extends State<SymptomCheckerPage> {
   static const _maxRequestMessages = 12;
   static const _loginError = 'Silakan masuk kembali sebelum mengirim pesan.';
   static const _unavailableError =
-      'Asisten sedang tidak tersedia. Coba lagi nanti.';
+      'MediBot sedang tidak tersedia. Coba lagi nanti.';
   final _controller = TextEditingController();
   final _mascot = MascotController()..greet();
   final _chatScroll = ScrollController();
@@ -44,7 +44,6 @@ class _SymptomCheckerPageState extends State<SymptomCheckerPage> {
   bool _loading = false;
   Map<String, String>? _pendingMessage;
   String? _error;
-  String? _disclaimer;
 
   @override
   void dispose() {
@@ -141,7 +140,6 @@ class _SymptomCheckerPageState extends State<SymptomCheckerPage> {
           'role': 'assistant',
           'content': data['reply'] as String,
         });
-        _disclaimer = data['disclaimer'] as String;
         _pendingMessage = null;
       });
       _scrollToLatest();
@@ -152,7 +150,7 @@ class _SymptomCheckerPageState extends State<SymptomCheckerPage> {
           'Layanan menolak format pesan. Coba perbarui aplikasi (HTTP ${error.status}).',
         401 || 403 => '$_loginError (HTTP ${error.status})',
         404 => 'Layanan Cek Gejala belum tersedia di server (HTTP 404).',
-        429 => 'Batas permintaan tercapai. Coba lagi nanti (HTTP 429).',
+        429 => 'Batas chat tercapai. Silakan coba lagi nanti.',
         502 || 503 => '$_unavailableError (HTTP ${error.status})',
         _ => 'Pesan tidak dapat dikirim (HTTP ${error.status}). Coba lagi.',
       });
@@ -206,12 +204,49 @@ class _SymptomCheckerPageState extends State<SymptomCheckerPage> {
     });
   }
 
+  Future<void> _showPrivacyInfo() => showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      scrollable: true,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      icon: const Icon(Icons.privacy_tip_outlined),
+      title: const Text('Info privasi'),
+      content: const Text(
+        'Pesan dan sebagian riwayat chat diproses layanan AI. Jangan sertakan nama, alamat, nomor telepon, atau data pribadi.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('Tutup'),
+        ),
+      ],
+    ),
+  );
+
+  Future<void> _showEmergencyInfo() => showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      scrollable: true,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      icon: const Icon(Icons.health_and_safety_outlined),
+      title: const Text('Bantuan darurat'),
+      content: const Text(
+        'Jika ada bahaya segera, hubungi layanan darurat setempat atau pergi ke IGD. Jangan menunggu balasan MediBot.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('Mengerti'),
+        ),
+      ],
+    ),
+  );
+
   void _resetChat() {
     FocusScope.of(context).unfocus();
     setState(() {
       _messages.clear();
       _controller.clear();
-      _disclaimer = null;
       _error = null;
       _consent = false;
     });
@@ -225,11 +260,14 @@ class _SymptomCheckerPageState extends State<SymptomCheckerPage> {
     final keyboardVisible = media.viewInsets.bottom > 0;
     final reduceMotion = media.disableAnimations || media.accessibleNavigation;
     final status =
-        _error ?? (_loading ? 'Asisten sedang menyiapkan jawaban…' : null);
+        _error ?? (_loading ? 'MediBot sedang menyiapkan jawaban…' : null);
     final draftLength = _controller.text.trim().length;
     final outline = OutlineInputBorder(borderRadius: BorderRadius.circular(14));
     final pending = _pendingMessage;
-    final disclaimer = _disclaimer;
+    final latestAssistantIndex = _messages.lastIndexWhere(
+      (message) => message['role'] == 'assistant',
+    );
+    final hasAuxiliaryRow = pending != null;
 
     return Scaffold(
       appBar: AppBar(
@@ -244,11 +282,16 @@ class _SymptomCheckerPageState extends State<SymptomCheckerPage> {
             ),
             const SizedBox(width: 10),
             const Expanded(
-              child: Text('Cek Gejala', overflow: TextOverflow.ellipsis),
+              child: Text('MediBot', overflow: TextOverflow.ellipsis),
             ),
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Bantuan darurat',
+            onPressed: _showEmergencyInfo,
+            icon: const Icon(Icons.health_and_safety_outlined),
+          ),
           IconButton(
             tooltip: 'Percakapan baru',
             onPressed: _loading ? null : _resetChat,
@@ -262,103 +305,34 @@ class _SymptomCheckerPageState extends State<SymptomCheckerPage> {
       body: SafeArea(
         child: Column(
           children: [
-            ColoredBox(
-              color: scheme.errorContainer,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 10,
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.warning_amber_rounded,
-                      size: 18,
-                      color: scheme.onErrorContainer,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        keyboardVisible
-                            ? 'Darurat: segera hubungi layanan darurat atau ke IGD. Jangan tunggu chat.'
-                            : 'Darurat: jika sesak berat, nyeri dada berat, atau nyawa terancam, segera hubungi layanan darurat atau ke IGD. Jangan tunggu balasan chat.',
-                        style: TextStyle(
-                          color: scheme.onErrorContainer,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
             Expanded(
               child: _messages.isEmpty && pending == null
                   ? ListView(
                       padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
                       children: [
-                        Center(
-                          child: AIMascot(
-                            key: const Key('assistant_intro_mascot'),
-                            size: 104,
-                            controller: _mascot,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          'Asisten gejala',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Ceritakan apa yang Anda rasakan dan sejak kapan. Jawaban AI bukan diagnosis atau pengganti pemeriksaan dokter.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: scheme.onSurfaceVariant,
-                            fontSize: 15,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: scheme.surfaceContainerLow,
-                            border: Border.all(color: scheme.outlineVariant),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'Sebelum mulai',
-                                  style: TextStyle(fontWeight: FontWeight.w600),
-                                ),
-                                const SizedBox(height: 4),
-                                const Text(
-                                  'Jangan sertakan nama, alamat, nomor telepon, atau data yang bisa mengenali Anda. Dalam chat panjang, hanya pesan terbaru yang dikirim sebagai konteks.',
-                                  style: TextStyle(fontSize: 13),
-                                ),
-                                CheckboxListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  controlAffinity:
-                                      ListTileControlAffinity.leading,
-                                  value: _consent,
-                                  onChanged: _loading
-                                      ? null
-                                      : (value) => setState(
-                                          () => _consent = value ?? false,
-                                        ),
-                                  title: const Text(
-                                    'Saya setuju teks percakapan dikirim ke Supabase dan Google Gemini untuk diproses.',
-                                    style: TextStyle(fontSize: 13),
-                                  ),
-                                ),
-                              ],
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            AIMascot(
+                              key: const Key('assistant_intro_mascot'),
+                              size: 40,
+                              controller: _mascot,
                             ),
-                          ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: scheme.surfaceContainerHighest,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: const Text(
+                                  'Halo! Ceritakan keluhanmu.',
+                                  style: TextStyle(fontSize: 15),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     )
@@ -366,30 +340,52 @@ class _SymptomCheckerPageState extends State<SymptomCheckerPage> {
                       controller: _chatScroll,
                       reverse: true,
                       padding: const EdgeInsets.all(16),
-                      itemCount:
-                          _messages.length +
-                          (pending != null || disclaimer != null ? 1 : 0),
+                      itemCount: _messages.length + (pending != null ? 1 : 0),
                       itemBuilder: (context, index) {
-                        if (index == 0) {
-                          if (pending != null) {
-                            return _MessageBubble(message: pending);
-                          }
-                          if (disclaimer != null) {
-                            return Text(
-                              disclaimer,
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            );
-                          }
+                        if (hasAuxiliaryRow && index == 0) {
+                          return _MessageBubble(message: pending);
                         }
+                        final messageIndex =
+                            _messages.length -
+                            1 -
+                            (index - (hasAuxiliaryRow ? 1 : 0));
+                        final message = _messages[messageIndex];
                         return _MessageBubble(
-                          message: _messages[_messages.length - index],
+                          message: message,
+                          mascotController: messageIndex == latestAssistantIndex
+                              ? _mascot
+                              : null,
                         );
                       },
                     ),
             ),
+            if (!_consent)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                child: Row(
+                  children: [
+                    Checkbox(
+                      value: _consent,
+                      visualDensity: VisualDensity.compact,
+                      onChanged: _loading
+                          ? null
+                          : (value) =>
+                                setState(() => _consent = value ?? false),
+                    ),
+                    const Expanded(
+                      child: Text(
+                        'Setuju pesan diproses AI',
+                        style: TextStyle(fontSize: 13),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Info privasi',
+                      onPressed: _showPrivacyInfo,
+                      icon: const Icon(Icons.privacy_tip_outlined),
+                    ),
+                  ],
+                ),
+              ),
             const Divider(height: 1),
             if (status != null)
               Padding(
@@ -496,8 +492,9 @@ class _SymptomCheckerPageState extends State<SymptomCheckerPage> {
 }
 
 class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.message});
+  const _MessageBubble({required this.message, this.mascotController});
   final Map<String, String> message;
+  final MascotController? mascotController;
 
   @override
   Widget build(BuildContext context) {
@@ -511,7 +508,16 @@ class _MessageBubble extends StatelessWidget {
             ? MainAxisAlignment.end
             : MainAxisAlignment.start,
         children: [
-          if (!isUser) ...[const AIMascot(size: 36), const SizedBox(width: 8)],
+          if (!isUser) ...[
+            AIMascot(
+              key: mascotController == null
+                  ? null
+                  : const Key('assistant_reply_mascot'),
+              size: 36,
+              controller: mascotController,
+            ),
+            const SizedBox(width: 8),
+          ],
           Flexible(
             child: Container(
               padding: const EdgeInsets.all(12),

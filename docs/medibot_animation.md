@@ -20,7 +20,7 @@ rive design/medibot --screenshot
 
 | State | Nilai | Pemicu saat ini |
 | --- | ---: | --- |
-| Idle | 0 | Tidak ada aktivitas |
+| Idle | 0 | Gerakan kecil berkala dengan jeda saat tidak ada aktivitas |
 | Greeting | 1 | Membuka pintasan atau percakapan baru |
 | Listening | 2 | Mengetik pesan, bukan merekam mikrofon |
 | Thinking | 3 | Menunggu balasan |
@@ -29,4 +29,4 @@ rive design/medibot --screenshot
 | Success | 6 | Tersedia di controller, belum dipicu oleh chat |
 | Error | 7 | Pengiriman atau validasi gagal |
 
-Jika file tidak terdaftar, tidak bisa dibaca, atau state machine/input tidak cocok, maskot vektor tetap tampil. Avatar kecil di riwayat chat menggunakan gambar vektor statis untuk menghindari menjalankan animasi terpisah di setiap pesan. Uji perubahan state dan tampilan dengan respons mock; tidak perlu API key atau data pasien. Animasi ini tidak mengubah pengaturan atau mengaktifkan layanan AI.
+Jika file Rive tidak terdaftar, tidak bisa dibaca, atau state machine/input tidak cocok, maskot vektor tetap tampil. Semua instance `AIMascot` memiliki gerakan idle singkat berkala dengan jeda; avatar pada balasan terbaru juga mengikuti state aktif. State listening dan thinking bergerak berulang hanya selama state tersebut aktif, lalu berhenti saat state berubah. Gerakan dihentikan jika pengurangan gerak aktif. Uji perubahan state dan tampilan dengan respons mock; tidak perlu API key atau data pasien. Animasi ini tidak mengubah pengaturan atau mengaktifkan layanan AI.

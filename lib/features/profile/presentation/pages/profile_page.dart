@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:Telehealth/core/routing/app_routes.dart';
 import 'package:Telehealth/core/widgets/app_dialogs.dart';
+import 'package:Telehealth/core/widgets/patient_assistant_shortcut.dart';
 import 'package:Telehealth/core/widgets/patient_nav_bar.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
 import 'package:Telehealth/data/repositories/auth_repository.dart';
@@ -97,18 +98,20 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        child: Column(
-          children: [
-            _buildHeader(scheme),
-            const SizedBox(height: 20),
-            _buildInfoCard(scheme),
-            const SizedBox(height: 20),
-            _buildPreferenceCard(scheme),
-            const SizedBox(height: 20),
-            _buildMenuCard(scheme),
-            const SizedBox(height: 40),
-          ],
+      body: PatientAssistantBubble(
+        child: SingleChildScrollView(
+          child: Column(
+            children: [
+              _buildHeader(scheme),
+              const SizedBox(height: 20),
+              _buildInfoCard(scheme),
+              const SizedBox(height: 20),
+              _buildPreferenceCard(scheme),
+              const SizedBox(height: 20),
+              _buildMenuCard(scheme),
+              const SizedBox(height: 76),
+            ],
+          ),
         ),
       ),
     );
@@ -235,11 +238,13 @@ class _ProfilePageState extends State<ProfilePage> {
                         Icon(icon, size: 22, color: scheme.primary),
                         const SizedBox(width: 10),
                       ],
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
+                      Flexible(
+                        child: Text(
+                          title,
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ],

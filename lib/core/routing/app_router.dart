@@ -5,6 +5,7 @@ import 'package:Telehealth/core/routing/app_routes.dart';
 import 'package:Telehealth/core/routing/route_error_page.dart';
 import 'package:Telehealth/core/widgets/doctor_shell_scaffold.dart';
 import 'package:Telehealth/core/widgets/patient_shell_scaffold.dart';
+import 'package:Telehealth/core/widgets/patient_assistant_shortcut.dart';
 // ignore_for_file: directives_ordering
 import 'package:Telehealth/data/models/user.dart';
 import 'package:Telehealth/data/models/doctor.dart';
@@ -50,6 +51,12 @@ import 'package:Telehealth/features/symptom_checker/presentation/pages/symptom_c
 /// tetap statis dan tidak hilang saat berpindah antar halaman tab.
 class AppRouter {
   AppRouter._();
+
+  static Widget _withMediBot(Widget page) => PatientAssistantBubble(
+    startOnLeft: true,
+    bottomClearance: 80,
+    child: page,
+  );
 
   static final GoRouter router = GoRouter(
     initialLocation: AppRoutes.splashPath,
@@ -103,8 +110,7 @@ class AppRouter {
               GoRoute(
                 name: AppRoutes.patientDashboardName,
                 path: AppRoutes.patientDashboardPath,
-                builder: (context, state) =>
-                    const DashboardPage(showAssistantShortcut: false),
+                builder: (context, state) => const DashboardPage(),
               ),
             ],
           ),
@@ -135,63 +141,69 @@ class AppRouter {
       GoRoute(
         name: AppRoutes.patientConsultationsName,
         path: AppRoutes.patientConsultationsPath,
-        builder: (context, state) => const PatientConsultationListPage(),
+        builder: (context, state) =>
+            _withMediBot(const PatientConsultationListPage()),
       ),
       GoRoute(
         name: AppRoutes.patientConsultationRoomName,
         path: AppRoutes.patientConsultationRoomPath,
-        builder: (context, state) => PatientConsultationRoomPage(
-          sessionId: state.pathParameters['sessionId']!,
+        builder: (context, state) => _withMediBot(
+          PatientConsultationRoomPage(
+            sessionId: state.pathParameters['sessionId']!,
+          ),
         ),
       ),
       GoRoute(
         name: AppRoutes.patientDoctorsName,
         path: AppRoutes.patientDoctorsPath,
-        builder: (context, state) => const DoctorListPage(),
+        builder: (context, state) => _withMediBot(const DoctorListPage()),
       ),
       GoRoute(
         name: AppRoutes.patientDoctorDetailName,
         path: AppRoutes.patientDoctorDetailPath,
-        builder: (context, state) =>
-            DoctorDetailPage(doctorId: state.pathParameters['doctorId']!),
+        builder: (context, state) => _withMediBot(
+          DoctorDetailPage(doctorId: state.pathParameters['doctorId']!),
+        ),
       ),
       GoRoute(
         name: AppRoutes.patientConsultationName,
         path: AppRoutes.patientConsultationPath,
         builder: (context, state) {
           final extra = state.extra;
-          return ConsultationCheckoutPage(
-            doctorId: state.pathParameters['doctorId']!,
-            doctor: extra is Doctor ? extra : null,
+          return _withMediBot(
+            ConsultationCheckoutPage(
+              doctorId: state.pathParameters['doctorId']!,
+              doctor: extra is Doctor ? extra : null,
+            ),
           );
         },
       ),
       GoRoute(
         name: AppRoutes.patientNotificationsName,
         path: AppRoutes.patientNotificationsPath,
-        builder: (context, state) => const NotificationPage(),
+        builder: (context, state) => _withMediBot(const NotificationPage()),
       ),
       GoRoute(
         name: AppRoutes.patientMedicalRecordsName,
         path: AppRoutes.patientMedicalRecordsPath,
-        builder: (context, state) => const MedicalRecordsPage(),
+        builder: (context, state) => _withMediBot(const MedicalRecordsPage()),
       ),
       GoRoute(
         name: AppRoutes.patientChatRoomName,
         path: AppRoutes.patientChatRoomPath,
-        builder: (context, state) => ChatRoomPage(
-          conversationId: state.pathParameters['conversationId']!,
+        builder: (context, state) => _withMediBot(
+          ChatRoomPage(conversationId: state.pathParameters['conversationId']!),
         ),
       ),
       GoRoute(
         name: AppRoutes.patientJournalName,
         path: AppRoutes.patientJournalPath,
-        builder: (context, state) => const HealthJournalPage(),
+        builder: (context, state) => _withMediBot(const HealthJournalPage()),
       ),
       GoRoute(
         name: AppRoutes.patientJournalAddName,
         path: AppRoutes.patientJournalAddPath,
-        builder: (context, state) => const AddJournalEntryPage(),
+        builder: (context, state) => _withMediBot(const AddJournalEntryPage()),
       ),
       GoRoute(
         name: AppRoutes.patientSymptomCheckerName,
@@ -201,7 +213,8 @@ class AppRouter {
       GoRoute(
         name: AppRoutes.patientMedicationName,
         path: AppRoutes.patientMedicationPath,
-        builder: (context, state) => const MedicationReminderPage(),
+        builder: (context, state) =>
+            _withMediBot(const MedicationReminderPage()),
       ),
 
       // ── Dokter: tab utama dengan navbar persisten ────────────────────────────

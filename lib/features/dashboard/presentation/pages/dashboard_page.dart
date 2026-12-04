@@ -38,14 +38,9 @@ class _UpcomingScheduleItem {
 }
 
 class DashboardPage extends StatefulWidget {
-  const DashboardPage({
-    super.key,
-    this.showNavBar = false,
-    this.showAssistantShortcut = true,
-  });
+  const DashboardPage({super.key, this.showNavBar = false});
 
   final bool showNavBar;
-  final bool showAssistantShortcut;
 
   @override
   State<DashboardPage> createState() => _DashboardPageState();
@@ -62,6 +57,8 @@ class _DashboardPageState extends State<DashboardPage> {
   List<JournalCategory> _journalCategories = const [];
   List<Medication> _medications = const [];
   StreamSubscription<void>? _medicationWatch;
+  StreamSubscription<void>? _journalWatch;
+  int _journalRevision = 0;
 
   /// Konsultasi pasien ke dokter (dari Supabase; kosong pada mode simulasi).
   List<ConsultationSession> _doctorConsultations = const [];
@@ -76,6 +73,9 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   void initState() {
     super.initState();
+    _journalWatch = JournalRepository.instance.watchChanges().listen(
+      (_) => _refreshJournal(),
+    );
     _loadDashboardData();
     _medicationWatch = MedicationRepository.instance.watchChanges().listen(
       (_) => _refreshMedications(),
@@ -86,6 +86,7 @@ class _DashboardPageState extends State<DashboardPage> {
   void dispose() {
     _symptomMascot.dispose();
     _medicationWatch?.cancel();
+    _journalWatch?.cancel();
     super.dispose();
   }
 
@@ -99,7 +100,19 @@ class _DashboardPageState extends State<DashboardPage> {
     }
   }
 
+  Future<void> _refreshJournal() async {
+    final revision = ++_journalRevision;
+    try {
+      final entries = await JournalRepository.instance.fetchEntries();
+      if (!mounted || revision != _journalRevision) return;
+      setState(() => _journalEntries = entries);
+    } catch (_) {
+      // Keep the previous chart if this background read fails.
+    }
+  }
+
   Future<void> _loadDashboardData() async {
+    final journalRevision = _journalRevision;
     setState(() {
       _loading = true;
       _error = null;
@@ -122,7 +135,9 @@ class _DashboardPageState extends State<DashboardPage> {
           .toList();
       setState(() {
         _recommended = doctors.take(3).toList();
-        _journalEntries = results[1] as List<JournalEntry>;
+        if (journalRevision == _journalRevision) {
+          _journalEntries = results[1] as List<JournalEntry>;
+        }
         _journalCategories = results[2] as List<JournalCategory>;
         _medications = results[3] as List<Medication>;
         _activeConsultations = consultations;
@@ -211,56 +226,48 @@ class _DashboardPageState extends State<DashboardPage> {
     return Scaffold(
       appBar: _buildHeader(scheme, userName),
       bottomNavigationBar: widget.showNavBar
-          ? PatientNavBar(
-              currentIndex: 0,
-              trailing: widget.showAssistantShortcut
-                  ? const PatientAssistantShortcut()
-                  : null,
-            )
+          ? const PatientNavBar(currentIndex: 0)
           : null,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          RefreshIndicator(
-            onRefresh: _loadDashboardData,
-            child: SingleChildScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildSearchBar(),
-                  _buildQuickActions(scheme),
-                  // ── 1. Ringkasan Jurnal Kesehatan & Grafik Rekam Medis ──
-                  _buildJournalSection(scheme),
-                  // ── 2. Ringkasan Pengingat Obat & Jadwal Terdekat ──────
-                  _buildMedicationSection(scheme),
-                  if (_doctorConsultations.isNotEmpty) ...[
-                    _buildSectionHeader(
-                      'Konsultasi dengan Dokter',
-                      onSeeAll: () => _go(AppRoutes.patientConsultationsName),
-                    ),
-                    _buildDoctorConsultationList(scheme),
-                  ],
-                  // ── 3. Konsultasi Aktif (mode simulasi) ──────────────
-                  if (!_useConsultationDb) ...[
-                    _buildSectionHeader(
-                      'Konsultasi Aktif',
-                      onSeeAll: () => _go(AppRoutes.patientChatName),
-                    ),
-                    _buildScheduleList(scheme),
-                  ],
-                  // ── 4. Dokter Rekomendasi ─────────────────────────────
+      body: PatientAssistantBubble(
+        child: RefreshIndicator(
+          onRefresh: _loadDashboardData,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildSearchBar(),
+                _buildQuickActions(scheme),
+                // ── 1. Ringkasan Jurnal Kesehatan & Grafik Rekam Medis ──
+                _buildJournalSection(scheme),
+                // ── 2. Ringkasan Pengingat Obat & Jadwal Terdekat ──────
+                _buildMedicationSection(scheme),
+                if (_doctorConsultations.isNotEmpty) ...[
                   _buildSectionHeader(
-                    'Dokter Rekomendasi',
-                    onSeeAll: () => _go(AppRoutes.patientDoctorsName),
+                    'Konsultasi dengan Dokter',
+                    onSeeAll: () => _go(AppRoutes.patientConsultationsName),
                   ),
-                  _buildRecommendations(scheme),
-                  const SizedBox(height: 28),
+                  _buildDoctorConsultationList(scheme),
                 ],
-              ),
+                // ── 3. Konsultasi Aktif (mode simulasi) ──────────────
+                if (!_useConsultationDb) ...[
+                  _buildSectionHeader(
+                    'Konsultasi Aktif',
+                    onSeeAll: () => _go(AppRoutes.patientChatName),
+                  ),
+                  _buildScheduleList(scheme),
+                ],
+                // ── 4. Dokter Rekomendasi ─────────────────────────────
+                _buildSectionHeader(
+                  'Dokter Rekomendasi',
+                  onSeeAll: () => _go(AppRoutes.patientDoctorsName),
+                ),
+                _buildRecommendations(scheme),
+                const SizedBox(height: 76),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -705,6 +712,10 @@ class _DashboardPageState extends State<DashboardPage> {
       );
     }
 
+    final textScaler = MediaQuery.textScalerOf(context);
+    final chartHeight =
+        86 + textScaler.scale(10) * 1.6 + textScaler.scale(8.5) * 1.6;
+
     if (_selectedChartCategoryId == 'cat1') {
       const sysColor = Color(0xFFE05252);
       const diaColor = Color(0xFF7A9BE8);
@@ -712,26 +723,22 @@ class _DashboardPageState extends State<DashboardPage> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            spacing: 14,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               _chartLegendDot(sysColor, 'Sistolik'),
-              const SizedBox(width: 14),
               _chartLegendDot(diaColor, 'Diastolik'),
-              const Spacer(),
-              Flexible(
-                child: Text(
-                  '7 data terakhir',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.end,
-                  style: TextStyle(fontSize: 10, color: Colors.grey.shade500),
-                ),
+              Text(
+                '7 data terakhir',
+                style: TextStyle(fontSize: 10, color: scheme.onSurfaceVariant),
               ),
             ],
           ),
           const SizedBox(height: 10),
           SizedBox(
-            height: 120,
+            height: chartHeight,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: entries.map((e) {
@@ -749,6 +756,8 @@ class _DashboardPageState extends State<DashboardPage> {
                       children: [
                         Text(
                           '${sys.toInt()}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w600,
@@ -838,7 +847,7 @@ class _DashboardPageState extends State<DashboardPage> {
           ),
           const SizedBox(height: 10),
           SizedBox(
-            height: 120,
+            height: chartHeight,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: entries.map((e) {
@@ -859,6 +868,8 @@ class _DashboardPageState extends State<DashboardPage> {
                       children: [
                         Text(
                           displayVal,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 8.5,
                             fontWeight: FontWeight.w600,

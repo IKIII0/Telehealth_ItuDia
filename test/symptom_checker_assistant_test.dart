@@ -25,7 +25,10 @@ MascotState mascotState(WidgetTester tester, String location) => tester
 
 void main() {
   Future<void> consent(WidgetTester tester) async {
-    await tester.tap(find.byType(Checkbox));
+    final checkbox = find.byType(Checkbox);
+    await tester.ensureVisible(checkbox);
+    await tester.pump();
+    await tester.tap(checkbox);
     await tester.pump();
   }
 
@@ -35,7 +38,7 @@ void main() {
     await tester.tap(find.byTooltip('Kirim'));
     await tester.pump();
     // FunctionsClient decodes JSON outside the widget test's fake clock.
-    final loading = find.text('Asisten sedang menyiapkan jawaban…');
+    final loading = find.text('MediBot sedang menyiapkan jawaban…');
     for (var i = 0; i < 40 && loading.evaluate().isNotEmpty; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 25)),
@@ -72,8 +75,14 @@ void main() {
         ),
       ),
     );
-    expect(find.textContaining('Supabase dan Google Gemini'), findsOneWidget);
-    expect(find.textContaining('bukan diagnosis'), findsOneWidget);
+    expect(find.text('MediBot'), findsOneWidget);
+    expect(find.text('Halo! Ceritakan keluhanmu.'), findsOneWidget);
+    expect(find.text('Asisten gejala'), findsNothing);
+    expect(find.textContaining('layanan AI pihak ketiga'), findsNothing);
+    expect(find.textContaining('Supabase'), findsNothing);
+    expect(find.textContaining('Google Gemini'), findsNothing);
+    expect(find.text('Setuju pesan diproses AI'), findsOneWidget);
+    expect(find.textContaining('bukan diagnosis'), findsNothing);
     expect(find.byType(AIMascot), findsNWidgets(2));
     expect(mascotState(tester, 'intro'), MascotState.greeting);
     await tester.enterText(find.byType(TextField), 'Sakit kepala');
@@ -108,10 +117,20 @@ void main() {
       ],
     });
     expect(find.text('Jawaban server'), findsOneWidget);
-    expect(find.text('Disclaimer server'), findsOneWidget);
+    expect(find.text('Disclaimer server'), findsNothing);
     expect(mascotState(tester, 'header'), MascotState.speaking);
+    final replyMascot = find.byKey(const Key('assistant_reply_mascot'));
+    expect(replyMascot, findsOneWidget);
+    expect(
+      tester.widget<AIMascot>(replyMascot).controller?.state,
+      MascotState.speaking,
+    );
     await tester.pump(const Duration(milliseconds: 850));
     expect(mascotState(tester, 'header'), MascotState.idle);
+    expect(
+      tester.widget<AIMascot>(replyMascot).controller?.state,
+      MascotState.idle,
+    );
     await send(tester, 'Sejak kemarin');
     expect(jsonDecode(requests.last.body), {
       'messages': [
@@ -189,7 +208,15 @@ void main() {
       );
       await consent(tester);
       await send(tester, 'Keluhan fiktif');
-      expect(find.textContaining('HTTP $status'), findsOneWidget);
+      if (status == 429) {
+        expect(
+          find.text('Batas chat tercapai. Silakan coba lagi nanti.'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('HTTP 429'), findsNothing);
+      } else {
+        expect(find.textContaining('HTTP $status'), findsOneWidget);
+      }
       expect(find.text('Keluhan fiktif'), findsOneWidget);
       expect(find.textContaining('detail internal server'), findsNothing);
       expect(tester.takeException(), isNull);
@@ -226,6 +253,20 @@ void main() {
     await tester.pump();
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(mascotState(tester, 'header'), MascotState.thinking);
+    final mascot = find.byKey(const Key('assistant_header_mascot'));
+    final drawing = find.descendant(
+      of: mascot,
+      matching: find.byType(CustomPaint),
+    );
+    final initialPainter = tester.widget<CustomPaint>(drawing).painter!;
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      tester
+          .widget<CustomPaint>(drawing)
+          .painter!
+          .shouldRepaint(initialPainter),
+      isTrue,
+    );
     expect(find.text('Keluhan'), findsOneWidget);
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
@@ -406,20 +447,29 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(const MaterialApp(home: SymptomCheckerPage()));
-      expect(find.textContaining('Darurat:'), findsOneWidget);
+      expect(find.byTooltip('Bantuan darurat'), findsOneWidget);
+      await tester.tap(find.byTooltip('Bantuan darurat'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Jangan menunggu balasan MediBot'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Mengerti'));
+      await tester.pumpAndSettle();
       final mascot = find.byKey(const Key('assistant_intro_mascot'));
-      expect(tester.getSize(mascot), const Size.square(104));
+      expect(tester.getSize(mascot), const Size.square(40));
       expect(
         find.descendant(of: mascot, matching: find.byType(CustomPaint)),
         findsOneWidget,
       );
-      await tester.scrollUntilVisible(
-        find.byType(Checkbox),
-        100,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
       expect(find.byType(Checkbox).hitTestable(), findsOneWidget);
+      await tester.tap(find.byTooltip('Info privasi'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('diproses layanan AI'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Tutup'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isFalse);
       await consent(tester);
       tester.view.viewInsets = const FakeViewPadding(bottom: 260);
       addTearDown(tester.view.resetViewInsets);
@@ -427,7 +477,7 @@ void main() {
         find.byType(TextField),
         'Keluhan\nBaris kedua\nBaris ketiga',
       );
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 100));
       expect(find.byTooltip('Kirim').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
