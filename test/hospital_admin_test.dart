@@ -258,9 +258,9 @@ void main() {
       expect(logs.containsKey(alert.id), isTrue);
     });
 
-    test('fetchActiveMedicationNames mengembalikan obat resep demo', () async {
+    test('fetchMissedMedicationNames mengembalikan obat resep demo', () async {
       final names = await HospitalAdminRepository.instance
-          .fetchActiveMedicationNames('a2000000-0000-4000-8000-000000000001');
+          .fetchMissedMedicationNames('a2000000-0000-4000-8000-000000000001');
       expect(names, isNotEmpty);
       expect(names, contains('Furosemide'));
     });
@@ -364,7 +364,7 @@ void main() {
       expect(find.text('Tindak Lanjut'), findsWidgets);
     });
 
-    testWidgets('dialog notifikasi menampilkan pilihan target dan template', (
+    testWidgets('dialog notifikasi hanya mengirim ke pasien dan template', (
       tester,
     ) async {
       final alert = AdherenceAlert(
@@ -394,8 +394,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Tindak Lanjut & Kirim Pengingat'), findsOneWidget);
-      expect(find.text('Kirim ke HP Pasien'), findsOneWidget);
-      expect(find.text('Kirim ke HP Keluarga / Wali Pasien'), findsOneWidget);
+      expect(find.text('Penerima Notifikasi'), findsNothing);
+      expect(find.text('Kirim ke HP Pasien'), findsNothing);
+      expect(find.text('Kirim ke HP Keluarga / Wali Pasien'), findsNothing);
       expect(find.text('Kirim Notifikasi Aplikasi'), findsOneWidget);
       expect(find.text('Kirim via WhatsApp Keluarga'), findsOneWidget);
     });
