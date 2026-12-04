@@ -1,1041 +1,521 @@
-import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
+import 'dart:async';
+import 'dart:convert';
 
-import 'package:Telehealth/core/routing/app_routes.dart';
-import 'package:Telehealth/core/widgets/app_dialogs.dart';
-import 'package:Telehealth/core/widgets/async_state.dart';
+import 'package:Telehealth/core/supabase/supabase_config.dart';
 import 'package:Telehealth/core/widgets/patient_nav_bar.dart';
-import 'package:Telehealth/core/widgets/role_badge.dart';
-import 'package:Telehealth/data/repositories/simulated_api.dart';
+import 'package:Telehealth/mascot/ai_mascot.dart';
+import 'package:Telehealth/mascot/mascot_controller.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class SymptomCheckerPage extends StatefulWidget {
-  const SymptomCheckerPage({super.key, this.showNavBar = false});
+  const SymptomCheckerPage({
+    super.key,
+    this.showNavBar = false,
+    this.testClient,
+    this.testTokenProvider,
+  });
 
   final bool showNavBar;
+  @visibleForTesting
+  final SupabaseClient? testClient;
+  @visibleForTesting
+  final Future<String?> Function()? testTokenProvider;
 
   @override
   State<SymptomCheckerPage> createState() => _SymptomCheckerPageState();
 }
 
 class _SymptomCheckerPageState extends State<SymptomCheckerPage> {
-  // ── Multi-step state ────────────────────────────────────────────────────────
-  int _currentStep = 0;
-  bool _showResult = false;
-
-  // ── Analisis async ──────────────────────────────────────────────────────────
+  static const _maxMessageLength = 1000;
+  static const _maxRequestBytes = 4096;
+  static const _maxRequestMessages = 12;
+  static const _loginError = 'Silakan masuk kembali sebelum mengirim pesan.';
+  static const _unavailableError =
+      'Asisten sedang tidak tersedia. Coba lagi nanti.';
+  static const _sendError = 'Pesan tidak dapat dikirim. Coba lagi.';
+  final _controller = TextEditingController();
+  final _mascot = MascotController()..greet();
+  final _chatScroll = ScrollController();
+  final _messages = <Map<String, String>>[];
+  bool _consent = false;
   bool _loading = false;
+  Map<String, String>? _pendingMessage;
   String? _error;
-  List<Map<String, String>>? _analysis;
-
-  // ── Step 1 ──────────────────────────────────────────────────────────────────
-  String? _selectedArea;
-  static const List<Map<String, dynamic>> _areas = [
-    {'name': 'Kepala', 'icon': Icons.face_outlined},
-    {'name': 'Dada', 'icon': Icons.favorite_border},
-    {'name': 'Perut', 'icon': Icons.crop_square_outlined},
-    {'name': 'Tangan', 'icon': Icons.back_hand_outlined},
-    {'name': 'Kaki', 'icon': Icons.directions_walk},
-  ];
-
-  // ── Step 2 ──────────────────────────────────────────────────────────────────
-  final Set<String> _selectedSymptoms = {};
-  static const List<String> _allSymptoms = [
-    'Sakit kepala',
-    'Demam tinggi',
-    'Batuk kering',
-    'Batuk berdahak',
-    'Pilek / hidung tersumbat',
-    'Mual',
-    'Muntah',
-    'Nyeri dada',
-    'Sesak napas',
-    'Pusing / vertigo',
-    'Kelelahan berlebih',
-    'Nyeri otot / sendi',
-  ];
-
-  // ── Step 3 ──────────────────────────────────────────────────────────────────
-  double _severity = 5;
-  String _duration = 'Kurang dari 1 hari';
-  static const List<String> _durationOpts = [
-    'Kurang dari 1 hari',
-    '1–3 hari',
-    '4–7 hari',
-    '1–2 minggu',
-    'Lebih dari 2 minggu',
-  ];
-  final _noteCtrl = TextEditingController();
+  String? _disclaimer;
 
   @override
   void dispose() {
-    _noteCtrl.dispose();
+    _mascot.dispose();
+    _controller.dispose();
+    _chatScroll.dispose();
     super.dispose();
   }
 
-  // ── Urgency ─────────────────────────────────────────────────────────────────
-  String get _urgency {
-    if (_severity >= 8) return 'Tinggi';
-    if (_severity >= 5) return 'Sedang';
-    return 'Rendah';
-  }
-
-  Color get _urgencyColor {
-    if (_severity >= 8) return Colors.red;
-    if (_severity >= 5) return Colors.orange;
-    return Colors.green;
-  }
-
-  // ── Navigation ───────────────────────────────────────────────────────────────
-  void _next() {
-    if (_currentStep == 0) {
-      if (_selectedArea == null) {
-        _snack('Pilih area tubuh terlebih dahulu');
-        return;
-      }
-      setState(() => _currentStep = 1);
-    } else if (_currentStep == 1) {
-      if (_selectedSymptoms.isEmpty) {
-        _snack('Pilih minimal satu gejala');
-        return;
-      }
-      setState(() => _currentStep = 2);
-    } else {
-      _analyze();
+  String? _requestBody(Map<String, String> pending) {
+    final history = [
+      ..._messages.skip(
+        (_messages.length - (_maxRequestMessages - 2)).clamp(
+          0,
+          _messages.length,
+        ),
+      ),
+      pending,
+    ];
+    while (true) {
+      final body = jsonEncode({'messages': history});
+      if (utf8.encode(body).length <= _maxRequestBytes) return body;
+      if (history.length == 1) return null;
+      // Drop a complete turn: the endpoint requires alternating roles.
+      history.removeRange(0, 2);
     }
   }
 
-  /// Menjalankan analisis gejala secara asinkron (dengan jeda simulasi).
-  Future<void> _analyze() async {
-    if (_selectedSymptoms.isEmpty) {
-      setState(() => _showResult = true);
-      _snack('Pilih minimal satu gejala terlebih dahulu');
+  Future<String?> _idToken() async {
+    final provider = widget.testTokenProvider;
+    if (provider != null) return provider();
+    if (Firebase.apps.isEmpty) return null;
+    return FirebaseAuth.instance.currentUser?.getIdToken();
+  }
+
+  Future<void> _send() async {
+    final text = _controller.text.trim();
+    if (!_consent || _loading || text.isEmpty) return;
+    final pending = {'role': 'user', 'content': text};
+    final body = text.length > _maxMessageLength ? null : _requestBody(pending);
+    if (body == null) {
+      setState(
+        () => _error = 'Pesan terlalu panjang. Persingkat pesan dan coba lagi.',
+      );
+      _mascot.error();
       return;
     }
-
+    FocusScope.of(context).unfocus();
     setState(() {
-      _showResult = true;
       _loading = true;
+      _pendingMessage = pending;
       _error = null;
-      _analysis = null;
+      _controller.clear();
     });
-
+    _mascot.think();
+    _scrollToLatest();
     try {
-      final result = await SimulatedApi.run(_buildAnalysis);
+      final client = widget.testClient ?? SupabaseConfig.firebaseAuthClient;
+      if (client == null) {
+        setState(() => _error = _unavailableError);
+        return;
+      }
+      final token = await _idToken().timeout(const Duration(seconds: 15));
       if (!mounted) return;
-      setState(() {
-        _analysis = result;
-        _loading = false;
-      });
-    } catch (e) {
+      if (token == null || token.trim().isEmpty) {
+        setState(() => _error = _loginError);
+        return;
+      }
+      final response = await client.functions
+          .invoke(
+            'symptom-summary',
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json; charset=utf-8',
+            },
+            body: body,
+          )
+          .timeout(const Duration(seconds: 30));
       if (!mounted) return;
+      final data = response.data;
+      if (response.status != 200 ||
+          data is! Map ||
+          data['reply'] is! String ||
+          (data['reply'] as String).trim().isEmpty ||
+          data['disclaimer'] is! String ||
+          (data['disclaimer'] as String).trim().isEmpty ||
+          (data['reply'] as String).length > _maxMessageLength ||
+          (data['disclaimer'] as String).length > 1000) {
+        throw const FormatException('Respons tidak valid');
+      }
       setState(() {
-        _error = e.toString();
-        _loading = false;
+        _messages.add(pending);
+        _messages.add({
+          'role': 'assistant',
+          'content': data['reply'] as String,
+        });
+        _disclaimer = data['disclaimer'] as String;
+        _pendingMessage = null;
       });
+      _scrollToLatest();
+    } on FunctionException catch (error) {
+      if (!mounted) return;
+      setState(
+        () => _error = switch (error.status) {
+          401 || 403 => _loginError,
+          429 => 'Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.',
+          502 || 503 => _unavailableError,
+          _ => _sendError,
+        },
+      );
+    } on FirebaseAuthException {
+      if (mounted) setState(() => _error = _loginError);
+    } on TimeoutException {
+      if (mounted) {
+        setState(
+          () => _error = 'Waktu tunggu habis. Periksa koneksi dan coba lagi.',
+        );
+      }
+    } catch (_) {
+      if (mounted) setState(() => _error = _sendError);
+    } finally {
+      if (mounted) {
+        setState(() {
+          if (_pendingMessage != null) {
+            _controller.value = TextEditingValue(
+              text: text,
+              selection: TextSelection.collapsed(offset: text.length),
+            );
+          }
+          _pendingMessage = null;
+          _loading = false;
+        });
+        if (_error == null) {
+          _mascot.speak();
+        } else {
+          _mascot.error();
+        }
+      }
     }
   }
 
-  List<Map<String, String>> _buildAnalysis() {
-    return const [
-      {
-        'name': 'Flu / Influenza',
-        'prob': '75%',
-        'desc': 'Infeksi virus pada saluran pernapasan',
-      },
-      {
-        'name': 'Common Cold',
-        'prob': '60%',
-        'desc': 'Infeksi ringan saluran pernapasan atas',
-      },
-      {
-        'name': 'Kelelahan Umum',
-        'prob': '45%',
-        'desc': 'Kondisi akibat kurang istirahat & stres',
-      },
-    ];
-  }
-
-  void _back() {
-    setState(() {
-      if (_showResult) {
-        _showResult = false;
-      } else if (_currentStep > 0) {
-        _currentStep--;
-      }
+  void _scrollToLatest() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _chatScroll.hasClients) _chatScroll.jumpTo(0);
     });
   }
 
-  void _restart() {
+  void _resetChat() {
+    FocusScope.of(context).unfocus();
     setState(() {
-      _currentStep = 0;
-      _showResult = false;
-      _selectedArea = null;
-      _selectedSymptoms.clear();
-      _severity = 5;
-      _duration = _durationOpts.first;
-      _noteCtrl.clear();
-      _loading = false;
+      _messages.clear();
+      _controller.clear();
+      _disclaimer = null;
       _error = null;
-      _analysis = null;
+      _consent = false;
     });
+    _mascot.greet();
   }
 
-  void _snack(String msg) {
-    showAppSnack(context, msg, success: false);
-  }
-
-  // ── Build ────────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final media = MediaQuery.of(context);
+    final keyboardVisible = media.viewInsets.bottom > 0;
+    final reduceMotion = media.disableAnimations || media.accessibleNavigation;
+    final status =
+        _error ?? (_loading ? 'Asisten sedang menyiapkan jawaban…' : null);
+    final draftLength = _controller.text.trim().length;
+    final outline = OutlineInputBorder(borderRadius: BorderRadius.circular(14));
+    final pending = _pendingMessage;
+    final disclaimer = _disclaimer;
+
     return Scaffold(
+      appBar: AppBar(
+        title: Row(
+          children: [
+            AIMascot(
+              key: const Key('assistant_header_mascot'),
+              size: 40,
+              controller: _messages.isNotEmpty || pending != null
+                  ? _mascot
+                  : null,
+            ),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Text('Cek Gejala', overflow: TextOverflow.ellipsis),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Percakapan baru',
+            onPressed: _loading ? null : _resetChat,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+      ),
       bottomNavigationBar: widget.showNavBar
           ? const PatientNavBar(currentIndex: 1)
           : null,
-      appBar: AppBar(
-        backgroundColor: scheme.primary,
-        foregroundColor: scheme.onPrimary,
-        title: const Text(
-          'Cek Gejala',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        actions: const [RoleBadge.patient()],
-      ),
-      body: Column(
-        children: [
-          _buildStepIndicator(),
-          Expanded(child: _showResult ? _buildResult() : _buildCurrentStep()),
-          _buildNavBar(),
-        ],
-      ),
-    );
-  }
-
-  // ── Step indicator ───────────────────────────────────────────────────────────
-  Widget _buildStepIndicator() {
-    final labels = ['Area Tubuh', 'Gejala', 'Detail'];
-    return Container(
-      color: Colors.white,
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 20),
-      child: Row(
-        children: [
-          for (int i = 0; i < labels.length; i++) ...[
-            _stepCircle(i, labels[i]),
-            if (i < labels.length - 1) _connector(i),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _stepCircle(int index, String label) {
-    final scheme = Theme.of(context).colorScheme;
-    final isDone = index < _currentStep || _showResult;
-    final isActive = index == _currentStep && !_showResult;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: isDone
-                ? Colors.green
-                : isActive
-                ? scheme.primary
-                : Colors.grey.shade300,
-            boxShadow: isActive
-                ? [
-                    BoxShadow(
-                      color: scheme.primary.withValues(alpha: 0.4),
-                      blurRadius: 6,
-                    ),
-                  ]
-                : null,
-          ),
-          child: Center(
-            child: isDone
-                ? const Icon(Icons.check, color: Colors.white, size: 18)
-                : Text(
-                    '${index + 1}',
-                    style: TextStyle(
-                      color: isActive ? Colors.white : Colors.grey.shade600,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                    ),
-                  ),
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: isActive ? FontWeight.w700 : FontWeight.normal,
-            color: isActive
-                ? scheme.primary
-                : isDone
-                ? Colors.green
-                : Colors.grey.shade500,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _connector(int index) {
-    final isPassed = index < _currentStep || _showResult;
-    return Expanded(
-      child: Container(
-        height: 2,
-        margin: const EdgeInsets.only(bottom: 22),
-        color: isPassed ? Colors.green : Colors.grey.shade300,
-      ),
-    );
-  }
-
-  // ── Steps ────────────────────────────────────────────────────────────────────
-  Widget _buildCurrentStep() {
-    switch (_currentStep) {
-      case 0:
-        return _buildStep1();
-      case 1:
-        return _buildStep2();
-      default:
-        return _buildStep3();
-    }
-  }
-
-  // Step 1 – Body area
-  Widget _buildStep1() {
-    final scheme = Theme.of(context).colorScheme;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _stepTitle('Pilih Area Tubuh yang Bermasalah'),
-          _stepSubtitle('Pilih bagian tubuh yang paling terasa tidak nyaman'),
-          const SizedBox(height: 16),
-          GridView.count(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisCount: 2,
-            childAspectRatio: 1.8,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            children: _areas.map((area) {
-              final isSelected = _selectedArea == area['name'];
-              return GestureDetector(
-                onTap: () =>
-                    setState(() => _selectedArea = area['name'] as String),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  decoration: BoxDecoration(
-                    color: isSelected ? scheme.primaryContainer : Colors.white,
-                    border: Border.all(
-                      color: isSelected ? scheme.primary : Colors.grey.shade300,
-                      width: isSelected ? 2 : 1,
-                    ),
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: isSelected
-                            ? scheme.primary.withValues(alpha: 0.2)
-                            : Colors.black12,
-                        blurRadius: isSelected ? 10 : 4,
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        area['icon'] as IconData,
-                        size: 28,
-                        color: isSelected
-                            ? scheme.primary
-                            : Colors.grey.shade500,
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        area['name'] as String,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: isSelected
-                              ? scheme.primary
-                              : Colors.grey.shade700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // Step 2 – Symptoms
-  Widget _buildStep2() {
-    final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _stepTitle('Pilih Gejala yang Dirasakan'),
-              _stepSubtitle('Bisa pilih lebih dari satu gejala'),
-              const SizedBox(height: 4),
-              Container(
+      body: SafeArea(
+        child: Column(
+          children: [
+            ColoredBox(
+              color: scheme.errorContainer,
+              child: Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
+                  horizontal: 16,
+                  vertical: 10,
                 ),
-                decoration: BoxDecoration(
-                  color: scheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  '${_selectedSymptoms.length} gejala dipilih',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: scheme.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: Card(
-            margin: const EdgeInsets.symmetric(horizontal: 16),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: ListView.separated(
-              padding: EdgeInsets.zero,
-              itemCount: _allSymptoms.length,
-              separatorBuilder: (_, _) => const Divider(height: 1, indent: 16),
-              itemBuilder: (context, i) {
-                final sym = _allSymptoms[i];
-                final sel = _selectedSymptoms.contains(sym);
-                return CheckboxListTile(
-                  value: sel,
-                  activeColor: scheme.primary,
-                  tileColor: sel ? scheme.primaryContainer : null,
-                  title: Text(
-                    sym,
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: sel ? scheme.primary : Colors.grey.shade800,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      size: 18,
+                      color: scheme.onErrorContainer,
                     ),
-                  ),
-                  onChanged: (v) {
-                    setState(() {
-                      if (v == true) {
-                        _selectedSymptoms.add(sym);
-                      } else {
-                        _selectedSymptoms.remove(sym);
-                      }
-                    });
-                  },
-                );
-              },
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-      ],
-    );
-  }
-
-  // Step 3 – Detail
-  Widget _buildStep3() {
-    final scheme = Theme.of(context).colorScheme;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _stepTitle('Detail Gejala'),
-          _stepSubtitle(
-            'Lengkapi informasi berikut untuk analisis yang lebih akurat',
-          ),
-          const SizedBox(height: 16),
-
-          // Severity slider
-          Card(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Tingkat Keparahan',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: Colors.grey.shade700,
-                      fontSize: 14,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Ringan',
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        keyboardVisible
+                            ? 'Darurat: segera hubungi layanan darurat atau ke IGD. Jangan tunggu chat.'
+                            : 'Darurat: jika sesak berat, nyeri dada berat, atau nyawa terancam, segera hubungi layanan darurat atau ke IGD. Jangan tunggu balasan chat.',
                         style: TextStyle(
-                          fontSize: 11,
-                          color: Colors.grey.shade500,
+                          color: scheme.onErrorContainer,
+                          fontSize: 13,
                         ),
                       ),
-                      Text(
-                        'Sedang',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: Colors.grey.shade500,
-                        ),
-                      ),
-                      Text(
-                        'Berat',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: Colors.grey.shade500,
-                        ),
-                      ),
-                    ],
-                  ),
-                  SliderTheme(
-                    data: SliderThemeData(
-                      activeTrackColor: _urgencyColor,
-                      thumbColor: _urgencyColor,
-                      inactiveTrackColor: Colors.grey.shade200,
                     ),
-                    child: Slider(
-                      value: _severity,
-                      min: 1,
-                      max: 10,
-                      divisions: 9,
-                      label: _severity.round().toString(),
-                      onChanged: (v) => setState(() => _severity = v),
-                    ),
-                  ),
-                  Center(
-                    child: Text(
-                      '${_severity.round()} / 10',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 20,
-                        color: _urgencyColor,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 12),
-
-          // Duration
-          Card(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Durasi Gejala',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: Colors.grey.shade700,
-                      fontSize: 14,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    // `value` (bukan `initialValue`) agar pilihan ikut ter-reset
-                    // saat pengguna menekan "Mulai Ulang".
-                    // ignore: deprecated_member_use
-                    value: _duration,
-                    decoration: InputDecoration(
-                      prefixIcon: Icon(
-                        Icons.timer_outlined,
-                        color: scheme.primary,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                    ),
-                    items: _durationOpts
-                        .map(
-                          (d) => DropdownMenuItem(
-                            value: d,
-                            child: Text(
-                              d,
-                              style: const TextStyle(fontSize: 13),
-                            ),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) => setState(() => _duration = v!),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 12),
-
-          // Notes
-          Card(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Catatan Tambahan',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: Colors.grey.shade700,
-                      fontSize: 14,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _noteCtrl,
-                    maxLines: 3,
-                    decoration: InputDecoration(
-                      hintText: 'Ceritakan kondisi Anda lebih lanjut...',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      contentPadding: const EdgeInsets.all(12),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ── Result ───────────────────────────────────────────────────────────────────
-  Widget _buildResult() {
-    if (_loading) {
-      return const LoadingView(message: 'Menganalisis gejala Anda...');
-    }
-    if (_error != null) {
-      return ErrorView(message: _error!, onRetry: _analyze);
-    }
-
-    final diseases = _analysis;
-    if (diseases == null || diseases.isEmpty) {
-      return EmptyView(
-        icon: Icons.fact_check_outlined,
-        title: 'Belum Ada Analisis',
-        message:
-            'Pilih gejala terlebih dahulu, lalu tekan "Lihat Hasil" '
-            'untuk memulai analisis.',
-        actionLabel: _selectedSymptoms.isEmpty ? null : 'Mulai Analisis',
-        onAction: _selectedSymptoms.isEmpty ? null : _analyze,
-      );
-    }
-
-    final scheme = Theme.of(context).colorScheme;
-    final recs = [
-      'Istirahat cukup minimal 8 jam per malam',
-      'Minum air putih minimal 2 liter per hari',
-      'Konsumsi makanan bergizi seimbang',
-      'Hindari aktivitas fisik berat sementara waktu',
-      _severity >= 8
-          ? 'Segera kunjungi dokter atau IGD terdekat!'
-          : 'Konsultasikan ke dokter jika gejala memburuk',
-    ];
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Summary card
-          Card(
-            color: scheme.primary,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.analytics_outlined, color: Colors.white),
-                      SizedBox(width: 8),
-                      Text(
-                        'Hasil Analisis',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      _chip('Area: ${_selectedArea ?? "-"}', Colors.white24),
-                      _chip(
-                        '${_selectedSymptoms.length} gejala',
-                        Colors.white24,
-                      ),
-                      _chip('Durasi: $_duration', Colors.white24),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      const Text(
-                        'Tingkat Urgency: ',
-                        style: TextStyle(color: Colors.white70, fontSize: 13),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _urgencyColor,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          _urgency,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 16),
-
-          // Warning banner (if high)
-          if (_severity >= 8)
-            Container(
-              width: double.infinity,
-              margin: const EdgeInsets.only(bottom: 16),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.red.shade50,
-                border: Border.all(color: Colors.red.shade300),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.warning_amber_rounded,
-                    color: Colors.red.shade600,
-                    size: 22,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Gejala Anda tergolong berat. Segera hubungi dokter atau kunjungi IGD terdekat.',
-                      style: TextStyle(
-                        color: Colors.red.shade700,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-          // Possible diseases
-          _resultSectionTitle('Kemungkinan Kondisi'),
-          const SizedBox(height: 8),
-          ...diseases.map(
-            (d) => Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: scheme.primaryContainer,
-                  child: Icon(
-                    Icons.local_hospital_outlined,
-                    color: scheme.primary,
-                  ),
-                ),
-                title: Text(
-                  d['name'] as String,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 14,
-                  ),
-                ),
-                subtitle: Text(
-                  d['desc'] as String,
-                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-                ),
-                trailing: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: scheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    d['prob'] as String,
-                    style: TextStyle(
-                      color: scheme.primary,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                    ),
-                  ),
+                  ],
                 ),
               ),
             ),
-          ),
-
-          const SizedBox(height: 8),
-
-          // Recommendations
-          _resultSectionTitle('Rekomendasi'),
-          const SizedBox(height: 8),
-          Card(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                children: recs.asMap().entries.map((entry) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+            Expanded(
+              child: _messages.isEmpty && pending == null
+                  ? ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
                       children: [
-                        Container(
-                          width: 26,
-                          height: 26,
-                          decoration: BoxDecoration(
-                            color: scheme.primaryContainer,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Center(
-                            child: Text(
-                              '${entry.key + 1}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: scheme.primary,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
+                        Center(
+                          child: AIMascot(
+                            key: const Key('assistant_intro_mascot'),
+                            size: 104,
+                            controller: _mascot,
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            entry.value,
-                            style: const TextStyle(fontSize: 13),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Asisten gejala',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Ceritakan apa yang Anda rasakan dan sejak kapan. Jawaban AI bukan diagnosis atau pengganti pemeriksaan dokter.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: scheme.onSurfaceVariant,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerLow,
+                            border: Border.all(color: scheme.outlineVariant),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Sebelum mulai',
+                                  style: TextStyle(fontWeight: FontWeight.w600),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text(
+                                  'Jangan sertakan nama, alamat, nomor telepon, atau data yang bisa mengenali Anda. Dalam chat panjang, hanya pesan terbaru yang dikirim sebagai konteks.',
+                                  style: TextStyle(fontSize: 13),
+                                ),
+                                CheckboxListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  controlAffinity:
+                                      ListTileControlAffinity.leading,
+                                  value: _consent,
+                                  onChanged: _loading
+                                      ? null
+                                      : (value) => setState(
+                                          () => _consent = value ?? false,
+                                        ),
+                                  title: const Text(
+                                    'Saya setuju teks percakapan dikirim ke Supabase dan Google Gemini untuk diproses.',
+                                    style: TextStyle(fontSize: 13),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ],
+                    )
+                  : ListView.builder(
+                      controller: _chatScroll,
+                      reverse: true,
+                      padding: const EdgeInsets.all(16),
+                      itemCount:
+                          _messages.length +
+                          (pending != null || disclaimer != null ? 1 : 0),
+                      itemBuilder: (context, index) {
+                        if (index == 0) {
+                          if (pending != null) {
+                            return _MessageBubble(message: pending);
+                          }
+                          if (disclaimer != null) {
+                            return Text(
+                              disclaimer,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            );
+                          }
+                        }
+                        return _MessageBubble(
+                          message: _messages[_messages.length - index],
+                        );
+                      },
                     ),
-                  );
-                }).toList(),
+            ),
+            const Divider(height: 1),
+            if (status != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      status,
+                      style: TextStyle(
+                        color: _error == null
+                            ? scheme.onSurfaceVariant
+                            : scheme.error,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _controller,
+                      enabled: !_loading,
+                      maxLength: _maxMessageLength,
+                      minLines: 1,
+                      maxLines: keyboardVisible ? 2 : 3,
+                      keyboardType: TextInputType.multiline,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: InputDecoration(
+                        hintText: 'Tulis keluhan Anda',
+                        counterText: '',
+                        border: outline,
+                        enabledBorder: outline.copyWith(
+                          borderSide: BorderSide(color: scheme.outlineVariant),
+                        ),
+                        filled: true,
+                        fillColor: scheme.surfaceContainerLow,
+                      ),
+                      onChanged: (draft) {
+                        setState(() => _error = null);
+                        if (draft.trim().isEmpty) {
+                          _mascot.idle();
+                        } else {
+                          _mascot.listen();
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: IconButton.filled(
+                      tooltip: 'Kirim',
+                      onPressed: _consent && !_loading && draftLength > 0
+                          ? _send
+                          : null,
+                      icon: _loading && reduceMotion
+                          ? const Icon(
+                              Icons.hourglass_empty_rounded,
+                              semanticLabel: 'Mengirim',
+                            )
+                          : _loading
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                semanticsLabel: 'Mengirim',
+                              ),
+                            )
+                          : const Icon(Icons.send_rounded),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
-
-          const SizedBox(height: 16),
-
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _restart,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Mulai Ulang'),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    side: BorderSide(color: scheme.primary),
-                    foregroundColor: scheme.primary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+            if (draftLength > 0)
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Text(
+                    '$draftLength / $_maxMessageLength',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: draftLength > _maxMessageLength
+                          ? scheme.error
+                          : scheme.onSurfaceVariant,
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () {
-                    context.goNamed(AppRoutes.patientChatName);
-                  },
-                  icon: const Icon(Icons.chat_outlined, color: Colors.white),
-                  label: const Text(
-                    'Chat Dokter',
-                    style: TextStyle(color: Colors.white),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    backgroundColor: scheme.primary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-        ],
-      ),
-    );
-  }
-
-  // ── Nav bar ──────────────────────────────────────────────────────────────────
-  Widget _buildNavBar() {
-    final scheme = Theme.of(context).colorScheme;
-    final showBack = _currentStep > 0 || _showResult;
-    final isLast = _currentStep == 2 && !_showResult;
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black12,
-            blurRadius: 8,
-            offset: Offset(0, -2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          if (showBack) ...[
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: _back,
-                icon: const Icon(Icons.arrow_back),
-                label: const Text('Kembali'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                  side: BorderSide(color: scheme.primary),
-                  foregroundColor: scheme.primary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
           ],
-          if (!_showResult)
-            Expanded(
-              child: ElevatedButton.icon(
-                onPressed: _next,
-                icon: Icon(
-                  isLast ? Icons.check_circle_outline : Icons.arrow_forward,
-                  color: Colors.white,
-                ),
-                label: Text(
-                  isLast ? 'Lihat Hasil' : 'Lanjut',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                  backgroundColor: scheme.primary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MessageBubble extends StatelessWidget {
+  const _MessageBubble({required this.message});
+  final Map<String, String> message;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isUser = message['role'] == 'user';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: isUser
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
+        children: [
+          if (!isUser) ...[const AIMascot(size: 36), const SizedBox(width: 8)],
+          Flexible(
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: isUser ? scheme.primary : scheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(
+                message['content']!,
+                style: TextStyle(
+                  color: isUser ? scheme.onPrimary : scheme.onSurface,
+                  fontSize: 15,
                 ),
               ),
             ),
+          ),
         ],
       ),
     );
   }
-
-  // ── Shared helpers ───────────────────────────────────────────────────────────
-  Widget _stepTitle(String t) => Text(
-    t,
-    style: TextStyle(
-      fontSize: 16,
-      fontWeight: FontWeight.bold,
-      color: Colors.grey.shade800,
-    ),
-  );
-
-  Widget _stepSubtitle(String t) => Padding(
-    padding: const EdgeInsets.only(top: 4, bottom: 4),
-    child: Text(t, style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
-  );
-
-  Widget _resultSectionTitle(String t) => Text(
-    t,
-    style: TextStyle(
-      fontSize: 15,
-      fontWeight: FontWeight.bold,
-      color: Colors.grey.shade800,
-    ),
-  );
-
-  Widget _chip(String label, Color bg) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-    decoration: BoxDecoration(
-      color: bg,
-      borderRadius: BorderRadius.circular(10),
-    ),
-    child: Text(
-      label,
-      style: const TextStyle(color: Colors.white, fontSize: 12),
-    ),
-  );
 }

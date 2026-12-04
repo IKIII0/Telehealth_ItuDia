@@ -7,6 +7,7 @@ import 'package:Telehealth/core/routing/app_routes.dart';
 import 'package:Telehealth/core/widgets/app_dialogs.dart';
 import 'package:Telehealth/core/widgets/async_state.dart';
 import 'package:Telehealth/core/widgets/notification_bell.dart';
+import 'package:Telehealth/core/widgets/patient_assistant_shortcut.dart';
 import 'package:Telehealth/core/widgets/patient_nav_bar.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
 import 'package:Telehealth/data/models/consultation_session.dart';
@@ -35,9 +36,14 @@ class _UpcomingScheduleItem {
 }
 
 class DashboardPage extends StatefulWidget {
-  const DashboardPage({super.key, this.showNavBar = false});
+  const DashboardPage({
+    super.key,
+    this.showNavBar = false,
+    this.showAssistantShortcut = true,
+  });
 
   final bool showNavBar;
+  final bool showAssistantShortcut;
 
   @override
   State<DashboardPage> createState() => _DashboardPageState();
@@ -200,9 +206,14 @@ class _DashboardPageState extends State<DashboardPage> {
 
     return Scaffold(
       appBar: _buildHeader(scheme, userName),
-      bottomNavigationBar: widget.showNavBar
-          ? const PatientNavBar(currentIndex: 0)
-          : null,
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.showAssistantShortcut)
+            PatientAssistantShortcut(respectBottomInset: !widget.showNavBar),
+          if (widget.showNavBar) const PatientNavBar(currentIndex: 0),
+        ],
+      ),
       body: Stack(
         fit: StackFit.expand,
         children: [
