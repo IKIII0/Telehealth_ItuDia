@@ -7,6 +7,7 @@ import 'package:Telehealth/mascot/ai_mascot.dart';
 import 'package:Telehealth/mascot/mascot_controller.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -35,7 +36,6 @@ class _SymptomCheckerPageState extends State<SymptomCheckerPage> {
   static const _loginError = 'Silakan masuk kembali sebelum mengirim pesan.';
   static const _unavailableError =
       'Asisten sedang tidak tersedia. Coba lagi nanti.';
-  static const _sendError = 'Pesan tidak dapat dikirim. Coba lagi.';
   final _controller = TextEditingController();
   final _mascot = MascotController()..greet();
   final _chatScroll = ScrollController();
@@ -104,13 +104,13 @@ class _SymptomCheckerPageState extends State<SymptomCheckerPage> {
     try {
       final client = widget.testClient ?? SupabaseConfig.firebaseAuthClient;
       if (client == null) {
-        setState(() => _error = _unavailableError);
+        _reportSendFailure('supabase-not-configured', _unavailableError);
         return;
       }
       final token = await _idToken().timeout(const Duration(seconds: 15));
       if (!mounted) return;
       if (token == null || token.trim().isEmpty) {
-        setState(() => _error = _loginError);
+        _reportSendFailure('firebase-token-missing', _loginError);
         return;
       }
       final response = await client.functions
@@ -147,24 +147,32 @@ class _SymptomCheckerPageState extends State<SymptomCheckerPage> {
       _scrollToLatest();
     } on FunctionException catch (error) {
       if (!mounted) return;
-      setState(
-        () => _error = switch (error.status) {
-          401 || 403 => _loginError,
-          429 => 'Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.',
-          502 || 503 => _unavailableError,
-          _ => _sendError,
-        },
-      );
+      _reportSendFailure('HTTP ${error.status}', switch (error.status) {
+        400 || 415 =>
+          'Layanan menolak format pesan. Coba perbarui aplikasi (HTTP ${error.status}).',
+        401 || 403 => '$_loginError (HTTP ${error.status})',
+        404 => 'Layanan Cek Gejala belum tersedia di server (HTTP 404).',
+        429 => 'Batas permintaan tercapai. Coba lagi nanti (HTTP 429).',
+        502 || 503 => '$_unavailableError (HTTP ${error.status})',
+        _ => 'Pesan tidak dapat dikirim (HTTP ${error.status}). Coba lagi.',
+      });
     } on FirebaseAuthException {
-      if (mounted) setState(() => _error = _loginError);
+      _reportSendFailure('auth', _loginError);
     } on TimeoutException {
-      if (mounted) {
-        setState(
-          () => _error = 'Waktu tunggu habis. Periksa koneksi dan coba lagi.',
-        );
-      }
-    } catch (_) {
-      if (mounted) setState(() => _error = _sendError);
+      _reportSendFailure(
+        'timeout',
+        'Waktu tunggu habis. Periksa koneksi dan coba lagi.',
+      );
+    } on FormatException {
+      _reportSendFailure(
+        'response-format',
+        'Balasan server tidak bisa dibaca. Coba lagi nanti.',
+      );
+    } catch (error) {
+      _reportSendFailure(
+        error.runtimeType.toString(),
+        'Pesan tidak dapat dikirim. Periksa koneksi dan coba lagi.',
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -184,6 +192,12 @@ class _SymptomCheckerPageState extends State<SymptomCheckerPage> {
         }
       }
     }
+  }
+
+  void _reportSendFailure(String code, String message) {
+    if (!mounted) return;
+    if (kDebugMode) debugPrint('[Cek Gejala] $code');
+    setState(() => _error = message);
   }
 
   void _scrollToLatest() {

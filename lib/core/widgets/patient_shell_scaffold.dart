@@ -20,21 +20,15 @@ class PatientShellScaffold extends StatelessWidget {
     return Scaffold(
       body: navigationShell,
       resizeToAvoidBottomInset: false,
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (MediaQuery.viewInsetsOf(context).bottom == 0)
-            const PatientAssistantShortcut(),
-          PatientNavBar(
-            currentIndex: navigationShell.currentIndex,
-            onTap: (index) {
-              navigationShell.goBranch(
-                index,
-                initialLocation: index == navigationShell.currentIndex,
-              );
-            },
-          ),
-        ],
+      bottomNavigationBar: PatientNavBar(
+        currentIndex: navigationShell.currentIndex,
+        trailing: MediaQuery.viewInsetsOf(context).bottom == 0
+            ? const PatientAssistantShortcut()
+            : null,
+        onTap: (index) => navigationShell.goBranch(
+          index,
+          initialLocation: index == navigationShell.currentIndex,
+        ),
       ),
     );
   }

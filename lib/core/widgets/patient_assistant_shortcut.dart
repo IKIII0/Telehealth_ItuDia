@@ -5,9 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 class PatientAssistantShortcut extends StatefulWidget {
-  const PatientAssistantShortcut({super.key, this.respectBottomInset = false});
-
-  final bool respectBottomInset;
+  const PatientAssistantShortcut({super.key});
 
   @override
   State<PatientAssistantShortcut> createState() =>
@@ -25,43 +23,15 @@ class _PatientAssistantShortcutState extends State<PatientAssistantShortcut> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.surface,
-      child: SafeArea(
-        top: false,
-        bottom: widget.respectBottomInset,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Divider(height: 1, color: scheme.outlineVariant),
-            InkWell(
-              key: const Key('dashboard_assistant_shortcut'),
-              onTap: () =>
-                  context.pushNamed(AppRoutes.patientSymptomCheckerName),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 5,
-                ),
-                child: Row(
-                  children: [
-                    AIMascot(controller: _mascot, size: 42),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'Tanya asisten kesehatan',
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                    ),
-                    Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
+    return IconButton(
+      key: const Key('dashboard_assistant_shortcut'),
+      tooltip: 'Buka asisten Cek Gejala',
+      style: IconButton.styleFrom(
+        minimumSize: const Size.square(52),
+        padding: const EdgeInsets.all(4),
       ),
+      onPressed: () => context.pushNamed(AppRoutes.patientSymptomCheckerName),
+      icon: AIMascot(controller: _mascot, size: 44),
     );
   }
 }

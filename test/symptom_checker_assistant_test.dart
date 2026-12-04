@@ -153,11 +153,48 @@ void main() {
     );
     await consent(tester);
     await send(tester, 'Keluhan');
-    expect(find.textContaining('Pesan tidak dapat dikirim'), findsOneWidget);
+    expect(
+      find.textContaining('Balasan server tidak bisa dibaca'),
+      findsOneWidget,
+    );
     expect(find.text('Keluhan'), findsOneWidget);
     expect(find.text('Tidak lengkap'), findsNothing);
     expect(mascotState(tester, 'intro'), MascotState.error);
   });
+
+  for (final status in [400, 404, 429, 503]) {
+    testWidgets('Menampilkan status HTTP $status tanpa isi error server', (
+      tester,
+    ) async {
+      final client = SupabaseClient(
+        'https://example.supabase.co',
+        'anon-key',
+        authOptions: const AuthClientOptions(autoRefreshToken: false),
+        httpClient: MockClient(
+          (request) async => http.Response(
+            '{"error":"detail internal server"}',
+            status,
+            headers: {'content-type': 'application/json'},
+          ),
+        ),
+      );
+      addTearDown(() => unawaited(client.dispose()));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SymptomCheckerPage(
+            testClient: client,
+            testTokenProvider: () async => 'token',
+          ),
+        ),
+      );
+      await consent(tester);
+      await send(tester, 'Keluhan fiktif');
+      expect(find.textContaining('HTTP $status'), findsOneWidget);
+      expect(find.text('Keluhan fiktif'), findsOneWidget);
+      expect(find.textContaining('detail internal server'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('Halaman ditutup sebelum token siap tidak mengirim', (
     tester,

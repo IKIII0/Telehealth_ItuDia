@@ -21,6 +21,8 @@ import 'package:Telehealth/data/repositories/conversation_repository.dart';
 import 'package:Telehealth/data/repositories/doctor_repository.dart';
 import 'package:Telehealth/data/repositories/journal_repository.dart';
 import 'package:Telehealth/data/repositories/medication_repository.dart';
+import 'package:Telehealth/mascot/ai_mascot.dart';
+import 'package:Telehealth/mascot/mascot_controller.dart';
 
 /// Helper model untuk mengurutkan jadwal konsumsi obat terdekat.
 class _UpcomingScheduleItem {
@@ -50,6 +52,7 @@ class DashboardPage extends StatefulWidget {
 }
 
 class _DashboardPageState extends State<DashboardPage> {
+  final _symptomMascot = MascotController()..greet();
   // ── Async state ─────────────────────────────────────────────────────────────
   bool _loading = true;
   String? _error;
@@ -81,6 +84,7 @@ class _DashboardPageState extends State<DashboardPage> {
 
   @override
   void dispose() {
+    _symptomMascot.dispose();
     _medicationWatch?.cancel();
     super.dispose();
   }
@@ -206,14 +210,14 @@ class _DashboardPageState extends State<DashboardPage> {
 
     return Scaffold(
       appBar: _buildHeader(scheme, userName),
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (widget.showAssistantShortcut)
-            PatientAssistantShortcut(respectBottomInset: !widget.showNavBar),
-          if (widget.showNavBar) const PatientNavBar(currentIndex: 0),
-        ],
-      ),
+      bottomNavigationBar: widget.showNavBar
+          ? PatientNavBar(
+              currentIndex: 0,
+              trailing: widget.showAssistantShortcut
+                  ? const PatientAssistantShortcut()
+                  : null,
+            )
+          : null,
       body: Stack(
         fit: StackFit.expand,
         children: [
@@ -399,7 +403,7 @@ class _DashboardPageState extends State<DashboardPage> {
           Expanded(
             child: _QuickActionCard(
               cardKey: const Key('symptom_checker_button'),
-              iconAsset: 'assets/icons/Cek Gejala.png',
+              icon: AIMascot(controller: _symptomMascot, size: 40),
               title: 'Cek Gejala',
               subtitle: 'Periksa gejala',
               color: scheme.primary,
@@ -410,7 +414,12 @@ class _DashboardPageState extends State<DashboardPage> {
           Expanded(
             child: _QuickActionCard(
               cardKey: const Key('chat_doctor_button'),
-              iconAsset: 'assets/icons/Chat.png',
+              icon: Image.asset(
+                'assets/icons/Chat.png',
+                width: 22,
+                height: 22,
+                filterQuality: FilterQuality.high,
+              ),
               title: 'Chat Dokter',
               subtitle: 'Tanya dokter',
               color: scheme.primary,
@@ -1651,7 +1660,7 @@ class _DashboardPageState extends State<DashboardPage> {
 class _QuickActionCard extends StatelessWidget {
   const _QuickActionCard({
     required this.cardKey,
-    required this.iconAsset,
+    required this.icon,
     required this.title,
     required this.subtitle,
     required this.color,
@@ -1659,7 +1668,7 @@ class _QuickActionCard extends StatelessWidget {
   });
 
   final Key cardKey;
-  final String iconAsset;
+  final Widget icon;
   final String title;
   final String subtitle;
   final Color color;
@@ -1684,17 +1693,14 @@ class _QuickActionCard extends StatelessWidget {
           child: Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(9),
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Image.asset(
-                  iconAsset,
-                  width: 22,
-                  height: 22,
-                  filterQuality: FilterQuality.high,
-                ),
+                child: icon,
               ),
               const SizedBox(width: 10),
               Expanded(

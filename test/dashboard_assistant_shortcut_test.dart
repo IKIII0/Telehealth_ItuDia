@@ -69,6 +69,19 @@ void main() {
 
         final shortcut = find.byKey(const Key('dashboard_assistant_shortcut'));
         expect(shortcut, findsOneWidget);
+        expect(find.byTooltip('Buka asisten Cek Gejala'), findsOneWidget);
+        expect(find.text('Tanya asisten kesehatan'), findsNothing);
+        expect(tester.getSize(shortcut).width, lessThan(64));
+        final quickAction = find.byKey(const Key('symptom_checker_button'));
+        expect(
+          find.descendant(of: quickAction, matching: find.byType(AIMascot)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: quickAction, matching: find.byType(Image)),
+          findsNothing,
+        );
+
         await tester.drag(
           find.byType(SingleChildScrollView).first,
           const Offset(0, -300),
