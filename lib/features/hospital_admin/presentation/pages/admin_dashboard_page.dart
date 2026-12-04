@@ -229,6 +229,7 @@ class _StatGrid extends StatelessWidget {
             value: '${summary.activePatients}',
             caption: 'Pasca rawat inap',
             icon: Icons.groups_2_outlined,
+            iconAsset: 'assets/icons/admin_patients.svg',
             accent: AdminColors.info,
           ),
           AdminStatCard(
@@ -236,6 +237,7 @@ class _StatGrid extends StatelessWidget {
             value: '${summary.pendingPrescriptions}',
             caption: 'Perlu diverifikasi admin',
             icon: Icons.medication_outlined,
+            iconAsset: 'assets/icons/admin_prescriptions.svg',
             accent: AdminColors.warning,
             highlight: summary.pendingPrescriptions > 0,
           ),
@@ -244,6 +246,7 @@ class _StatGrid extends StatelessWidget {
             value: '${summary.adherenceLabel}%',
             caption: 'Rata-rata seluruh pasien',
             icon: Icons.insights_rounded,
+            iconAsset: 'assets/icons/admin_adherence.svg',
             accent: colorForAdherence(summary.adherenceScore),
           ),
           AdminStatCard(
@@ -251,6 +254,7 @@ class _StatGrid extends StatelessWidget {
             value: '${summary.highRiskAlerts}',
             caption: '${summary.openAlerts} peringatan aktif',
             icon: Icons.warning_amber_rounded,
+            iconAsset: 'assets/icons/admin_alerts.svg',
             accent: AdminColors.danger,
             highlight: summary.highRiskAlerts > 0,
           ),
