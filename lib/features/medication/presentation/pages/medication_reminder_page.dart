@@ -21,7 +21,7 @@ class MedicationReminderPage extends StatefulWidget {
 }
 
 class _MedicationReminderPageState extends State<MedicationReminderPage>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final TabController _tabController;
 
   // ── Loaded data ────────────────────────────────────────────────────────────
@@ -45,6 +45,7 @@ class _MedicationReminderPageState extends State<MedicationReminderPage>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _tabController = TabController(length: 4, vsync: this);
     _load();
     _medicationWatch = MedicationRepository.instance.watchChanges().listen(
@@ -53,7 +54,16 @@ class _MedicationReminderPageState extends State<MedicationReminderPage>
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Admin rumah sakit bisa memverifikasi resep saat app di background.
+    if (state == AppLifecycleState.resumed) {
+      _refresh();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _medicationWatch?.cancel();
     _tabController.dispose();
     super.dispose();
@@ -322,21 +332,25 @@ class _MedicationReminderPageState extends State<MedicationReminderPage>
                     ],
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade100,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    'Dihapus: ${med.deletedAt ?? '-'}',
-                    style: TextStyle(
-                      color: Colors.grey.shade600,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
+                Flexible(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      'Dihapus ${med.deletedAt ?? '-'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: scheme.onSurfaceVariant,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                 ),
@@ -366,7 +380,7 @@ class _MedicationReminderPageState extends State<MedicationReminderPage>
                       vertical: 5,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF4CAF50),
+                      color: scheme.primary,
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Row(
@@ -634,11 +648,15 @@ class _MedicationReminderPageState extends State<MedicationReminderPage>
                   color: Colors.grey.shade500,
                 ),
                 const SizedBox(width: 5),
-                Text(
-                  '${med.startDate} - ${med.endDate}',
-                  style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                Flexible(
+                  child: Text(
+                    '${med.startDate} - ${med.endDate}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                  ),
                 ),
-                const SizedBox(width: 16),
+                const SizedBox(width: 12),
                 Icon(
                   Icons.restaurant_outlined,
                   size: 13,

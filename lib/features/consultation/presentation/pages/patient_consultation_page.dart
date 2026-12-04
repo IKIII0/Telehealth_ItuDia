@@ -384,26 +384,15 @@ class _PatientConsultationRoomPageState
   }
 
   Future<void> _cancel() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Batalkan permintaan?'),
-        content: const Text(
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Batalkan permintaan?',
+      message:
           'Permintaan konsultasi ini akan dibatalkan dan tidak diproses dokter.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Tidak'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Batalkan'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Batalkan',
+      cancelLabel: 'Tidak',
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     try {
       await ConsultationRepository.instance.cancelRequest(widget.sessionId);
       if (!mounted) return;
