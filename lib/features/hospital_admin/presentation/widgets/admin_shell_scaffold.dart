@@ -372,10 +372,10 @@ class _HospitalAdminShellScaffoldState
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
-                      Icons.local_hospital_rounded,
+                    const AdminIcon(
+                      'assets/icons/admin_hospital.svg',
                       size: 20,
-                      color: AdminColors.sidebarText,
+                      fallback: Icons.local_hospital_rounded,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -429,6 +429,7 @@ class _HospitalAdminShellScaffoldState
             _SidebarItem(
               icon: Icons.dashboard_outlined,
               selectedIcon: Icons.dashboard_rounded,
+              iconAsset: 'assets/icons/admin_dashboard.svg',
               label: 'Ringkasan Dashboard',
               selected: currentIndex == 0,
               onTap: () => navigate(0),
@@ -436,6 +437,7 @@ class _HospitalAdminShellScaffoldState
             _SidebarItem(
               icon: Icons.medication_outlined,
               selectedIcon: Icons.medication_rounded,
+              iconAsset: 'assets/icons/admin_verification.svg',
               label: 'Verifikasi Obat',
               selected: currentIndex == 1,
               badge: _pendingCount,
@@ -444,6 +446,7 @@ class _HospitalAdminShellScaffoldState
             _SidebarItem(
               icon: Icons.monitor_heart_outlined,
               selectedIcon: Icons.monitor_heart_rounded,
+              iconAsset: 'assets/icons/admin_monitoring.svg',
               label: 'Pemantauan Pasien',
               selected: currentIndex == 2,
               onTap: () => navigate(2),
@@ -451,6 +454,7 @@ class _HospitalAdminShellScaffoldState
             _SidebarItem(
               icon: Icons.menu_book_outlined,
               selectedIcon: Icons.menu_book_rounded,
+              iconAsset: 'assets/icons/admin_catalog.svg',
               label: 'Katalog Obat',
               selected: currentIndex == 3,
               onTap: () => navigate(3),
@@ -519,11 +523,15 @@ class _SidebarItem extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.iconAsset,
     this.badge,
   });
 
   final IconData icon;
   final IconData selectedIcon;
+
+  /// Ikon SVG opsional; bila diisi menggantikan [icon]/[selectedIcon].
+  final String? iconAsset;
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -545,11 +553,19 @@ class _SidebarItem extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             child: Row(
               children: [
-                Icon(
-                  selected ? selectedIcon : icon,
-                  size: 19,
-                  color: selected ? Colors.white : AdminColors.sidebarMuted,
-                ),
+                iconAsset != null
+                    ? AdminIcon(
+                        iconAsset!,
+                        size: 22,
+                        fallback: selected ? selectedIcon : icon,
+                      )
+                    : Icon(
+                        selected ? selectedIcon : icon,
+                        size: 19,
+                        color: selected
+                            ? Colors.white
+                            : AdminColors.sidebarMuted,
+                      ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
