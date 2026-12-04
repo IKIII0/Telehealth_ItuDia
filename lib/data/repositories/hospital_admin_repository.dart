@@ -628,9 +628,9 @@ class HospitalAdminRepository {
     }
   }
 
-  /// Nama obat dari resep terverifikasi terbaru pasien, untuk mengisi template
-  /// pengingat dosis terlewat. Mengembalikan list kosong bila tidak tersedia.
-  Future<List<String>> fetchActiveMedicationNames(String patientId) async {
+  /// Detail obat yang benar-benar terlewat hari ini untuk template notifikasi.
+  /// Format: "Paracetamol 500 mg (1 Tablet) pukul 07:00".
+  Future<List<String>> fetchMissedMedicationNames(String patientId) async {
     final db = _db;
     if (db == null) {
       for (final prescription in _demoPrescriptions) {
@@ -644,24 +644,29 @@ class HospitalAdminRepository {
 
     try {
       final rows = await db
-          .from('prescriptions')
-          .select('prescription_items(medication_name), created_at')
+          .from('hospital_missed_doses_today')
+          .select('medication_name, dose, hour')
           .eq('hospital_patient_id', patientId)
-          .eq('status', 'verified')
-          .order('created_at', ascending: false)
-          .limit(1);
-      if (rows.isEmpty) return const [];
+          .order('hour', ascending: true);
 
-      final items = rows.first['prescription_items'];
-      if (items is! List) return const [];
-      return [
-        for (final item in items.whereType<Map<String, dynamic>>())
-          if ((item['medication_name']?.toString() ?? '').trim().isNotEmpty)
-            item['medication_name'].toString().trim(),
-      ];
+      final seen = <String>{};
+      final labels = <String>[];
+      for (final row in rows) {
+        final name = (row['medication_name']?.toString() ?? '').trim();
+        if (name.isEmpty) continue;
+        final dose = (row['dose']?.toString() ?? '').trim();
+        final hour = (row['hour']?.toString() ?? '').trim();
+        final label = [
+          name,
+          if (dose.isNotEmpty) '($dose)',
+          if (hour.isNotEmpty) 'pukul $hour',
+        ].join(' ');
+        if (seen.add(label)) labels.add(label);
+      }
+      return labels;
     } catch (error) {
       debugPrint(
-        '[HospitalAdminRepository] gagal memuat nama obat pasien: $error',
+        '[HospitalAdminRepository] gagal memuat obat terlewat: $error',
       );
       return const [];
     }
