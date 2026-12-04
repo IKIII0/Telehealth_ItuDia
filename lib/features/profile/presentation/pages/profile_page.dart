@@ -11,6 +11,7 @@ import 'package:Telehealth/core/widgets/patient_nav_bar.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
 import 'package:Telehealth/data/repositories/auth_repository.dart';
 import 'package:Telehealth/data/repositories/patient_profile_repository.dart';
+import 'package:Telehealth/data/repositories/patient_notification_preferences.dart';
 import 'package:Telehealth/features/profile/presentation/pages/profile_help_page.dart';
 import 'package:Telehealth/features/profile/presentation/pages/profile_password_page.dart';
 
@@ -23,7 +24,7 @@ class ProfilePage extends StatefulWidget {
   State<ProfilePage> createState() => _ProfilePageState();
 }
 
-class _ProfilePageState extends State<ProfilePage> {
+class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   // ── Info pengguna (dapat diubah lewat dialog edit) ──────────────────────
   String _name = 'ItuDia';
   String _email = 'ItuDia@gmail.com';
@@ -35,9 +36,10 @@ class _ProfilePageState extends State<ProfilePage> {
   bool _savingAvatar = false;
 
   // ── Preferensi ──────────────────────────────────────────────────────────────
-  bool _notifEnabled = true;
-  bool _chatReminder = true;
-  bool _promoEmail = false;
+  final _notifications = PatientNotificationPreferences.instance;
+  bool _notifEnabled = false;
+  bool _chatReminder = false;
+  bool _savingPreferences = false;
 
   @override
   void initState() {
@@ -49,6 +51,41 @@ class _ProfilePageState extends State<ProfilePage> {
     }
     _loadProfile();
     _loadAvatar();
+    WidgetsBinding.instance.addObserver(this);
+    _loadNotificationPreferences();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_savingPreferences) {
+      _loadNotificationPreferences();
+    }
+  }
+
+  Future<void> _loadNotificationPreferences() async {
+    final uid = AuthRepository.instance.currentUser?.id;
+    if (uid == null || !_notifications.supported) return;
+    try {
+      final allowed = await _notifications.permission();
+      final general = allowed && await _notifications.enabled(uid, chat: false);
+      final chat = allowed && await _notifications.enabled(uid, chat: true);
+      if (!mounted ||
+          _savingPreferences ||
+          AuthRepository.instance.currentUser?.id != uid)
+        return;
+      setState(() {
+        _notifEnabled = general;
+        _chatReminder = chat;
+      });
+    } catch (_) {
+      // Leave the current switches unchanged if device settings cannot be read.
+    }
   }
 
   Future<void> _loadAvatar() async {
@@ -427,36 +464,26 @@ class _ProfilePageState extends State<ProfilePage> {
               color: scheme.primary,
             ),
             title: const Text('Notifikasi'),
-            subtitle: const Text('Terima pengingat jadwal & obat'),
-            value: _notifEnabled,
-            onChanged: (v) => _updatePreference(
-              () => _notifEnabled = v,
-              'Preferensi notifikasi disimpan',
+            subtitle: Text(
+              _notificationSubtitle('Pembaruan pasien saat aplikasi aktif'),
             ),
+            value: _notifEnabled,
+            onChanged: _canChangeNotifications
+                ? (value) => _updateNotification(value, chat: false)
+                : null,
           ),
           const Divider(height: 1, indent: 20, endIndent: 20),
           SwitchListTile(
             contentPadding: tilePadding,
             secondary: Icon(Icons.chat_outlined, color: scheme.primary),
             title: const Text('Pengingat Chat Dokter'),
-            subtitle: const Text('Ingatkan saya saat dokter membalas'),
+            subtitle: Text(
+              _notificationSubtitle('Balasan dokter saat aplikasi aktif'),
+            ),
             value: _chatReminder,
-            onChanged: (v) => _updatePreference(
-              () => _chatReminder = v,
-              'Preferensi pengingat chat disimpan',
-            ),
-          ),
-          const Divider(height: 1, indent: 20, endIndent: 20),
-          SwitchListTile(
-            contentPadding: tilePadding,
-            secondary: Icon(Icons.mail_outline, color: scheme.primary),
-            title: const Text('Email Promosi'),
-            subtitle: const Text('Kirim info & penawaran kesehatan'),
-            value: _promoEmail,
-            onChanged: (v) => _updatePreference(
-              () => _promoEmail = v,
-              'Preferensi email promosi disimpan',
-            ),
+            onChanged: _canChangeNotifications
+                ? (value) => _updateNotification(value, chat: true)
+                : null,
           ),
         ],
       ),
@@ -549,9 +576,44 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget _divider() => const Divider(height: 1, indent: 20, endIndent: 20);
 
   // ── Actions ─────────────────────────────────────────────────────────────────
-  void _updatePreference(VoidCallback apply, String message) {
-    setState(apply);
-    showAppSnack(context, message);
+  bool get _canChangeNotifications =>
+      !_savingPreferences &&
+      _notifications.supported &&
+      AuthRepository.instance.currentUser != null;
+
+  String _notificationSubtitle(String description) =>
+      _notifications.supported ? description : 'Tersedia di Android dan iOS';
+
+  Future<void> _updateNotification(bool enabled, {required bool chat}) async {
+    final uid = AuthRepository.instance.currentUser?.id;
+    if (uid == null || !_canChangeNotifications) return;
+    setState(() => _savingPreferences = true);
+    try {
+      if (enabled && !await _notifications.permission(request: true)) {
+        if (mounted) {
+          showAppSnack(
+            context,
+            'Izinkan notifikasi Telehealth di pengaturan perangkat.',
+            success: false,
+          );
+        }
+        return;
+      }
+      if (!mounted || AuthRepository.instance.currentUser?.id != uid) return;
+      await _notifications.save(uid, chat: chat, enabled: enabled);
+    } catch (_) {
+      if (mounted)
+        showAppSnack(
+          context,
+          'Preferensi notifikasi gagal disimpan.',
+          success: false,
+        );
+    } finally {
+      if (mounted) {
+        setState(() => _savingPreferences = false);
+        await _loadNotificationPreferences();
+      }
+    }
   }
 
   Future<void> _openChangePassword() async {

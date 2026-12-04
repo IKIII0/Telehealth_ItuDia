@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:Telehealth/core/supabase/supabase_config.dart';
 import 'package:Telehealth/data/models/app_notification.dart';
 import 'package:Telehealth/data/repositories/auth_repository.dart';
+import 'package:Telehealth/data/repositories/patient_notification_preferences.dart';
 
 /// Notifikasi pasien dari tabel `patient_notifications`.
 ///
@@ -22,6 +23,49 @@ class NotificationRepository extends ChangeNotifier {
       SupabaseConfig.firebaseAuthClient ?? SupabaseConfig.client;
 
   String? get _uid => AuthRepository.instance.currentUser?.id;
+
+  VoidCallback watchDeviceNotifications() {
+    final uid = _uid;
+    final db = SupabaseConfig.firebaseAuthClient;
+    final preferences = PatientNotificationPreferences.instance;
+    if (db == null || uid == null || !preferences.supported) return () {};
+    var active = true;
+    final channel = db
+        .channel('patient-notifications-$uid')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'patient_notifications',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'patient_uid',
+            value: uid,
+          ),
+          callback: (event) async {
+            final row = event.newRecord;
+            if (!active || _uid != uid || row['patient_uid'] != uid) return;
+            final chat = row['alert_reference_id'].toString().startsWith(
+              'chat:',
+            );
+            try {
+              if (await preferences.permission() &&
+                  await preferences.enabled(uid, chat: chat) &&
+                  active &&
+                  _uid == uid) {
+                await preferences.show(chat: chat);
+              }
+            } catch (_) {
+              // Device alerts are optional; keep the in-app inbox available.
+            }
+            if (active && _uid == uid) await refresh();
+          },
+        )
+        .subscribe();
+    return () {
+      active = false;
+      db.removeChannel(channel);
+    };
+  }
 
   List<AppNotification> get items => List.unmodifiable(_items);
 
@@ -49,6 +93,7 @@ class NotificationRepository extends ChangeNotifier {
           .eq('patient_uid', uid)
           .order('created_at', ascending: false)
           .limit(50);
+      if (_uid != uid) return;
       _items = rows.map(_fromRow).toList();
     } catch (error) {
       debugPrint('[NotificationRepository] gagal memuat notifikasi: $error');
@@ -129,7 +174,9 @@ class NotificationRepository extends ChangeNotifier {
       title: title,
       message: (row['message'] ?? '').toString(),
       time: _relativeTime(row['created_at']),
-      category: _categoryFor(title),
+      category: row['alert_reference_id'].toString().startsWith('chat:')
+          ? NotificationCategory.chat
+          : _categoryFor(title),
       isRead: row['is_read'] == true || _readIds.contains(id),
     );
   }
