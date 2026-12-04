@@ -11,21 +11,51 @@ Future<bool> showConfirmDialog(
   bool destructive = true,
 }) async {
   final scheme = Theme.of(context).colorScheme;
+  final accent = destructive ? scheme.error : scheme.primary;
   final result = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-      titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
-      contentPadding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+      contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
       actionsPadding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
-      title: Text(
-        title,
-        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+      title: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              destructive
+                  ? Icons.warning_amber_rounded
+                  : Icons.help_outline_rounded,
+              size: 22,
+              color: accent,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                height: 1.25,
+              ),
+            ),
+          ),
+        ],
       ),
       content: Text(
         message,
-        style: TextStyle(fontSize: 14, height: 1.45, color: scheme.onSurface),
+        style: TextStyle(
+          fontSize: 14,
+          height: 1.45,
+          color: scheme.onSurfaceVariant,
+        ),
       ),
       actions: [
         Row(
@@ -75,7 +105,7 @@ void showAppSnack(
   String? title,
 }) {
   final scheme = Theme.of(context).colorScheme;
-  final accent = success ? const Color(0xFF2E7D32) : scheme.error;
+  final accent = success ? scheme.primary : scheme.error;
 
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
