@@ -1,5 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 
 import 'package:Telehealth/core/routing/app_routes.dart';
 import 'package:Telehealth/core/widgets/app_dialogs.dart';
@@ -8,6 +11,8 @@ import 'package:Telehealth/core/widgets/patient_nav_bar.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
 import 'package:Telehealth/data/repositories/auth_repository.dart';
 import 'package:Telehealth/data/repositories/patient_profile_repository.dart';
+import 'package:Telehealth/features/profile/presentation/pages/profile_help_page.dart';
+import 'package:Telehealth/features/profile/presentation/pages/profile_password_page.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key, this.showNavBar = false});
@@ -26,6 +31,8 @@ class _ProfilePageState extends State<ProfilePage> {
   DateTime? _birthDate;
   String _gender = '';
   String _address = '';
+  Uint8List? _avatar;
+  bool _savingAvatar = false;
 
   // ── Preferensi ──────────────────────────────────────────────────────────────
   bool _notifEnabled = true;
@@ -41,6 +48,62 @@ class _ProfilePageState extends State<ProfilePage> {
       _email = user.email;
     }
     _loadProfile();
+    _loadAvatar();
+  }
+
+  Future<void> _loadAvatar() async {
+    final accountId = AuthRepository.instance.currentUser?.id;
+    try {
+      final avatar = await PatientProfileRepository.instance.loadAvatar();
+      if (!mounted ||
+          _avatar != null ||
+          AuthRepository.instance.currentUser?.id != accountId)
+        return;
+      setState(() => _avatar = avatar);
+    } catch (_) {
+      // The default avatar remains visible if storage is unavailable.
+    }
+  }
+
+  Future<void> _changeAvatar() async {
+    final accountId = AuthRepository.instance.currentUser?.id;
+    if (accountId == null || _savingAvatar) return;
+    setState(() => _savingAvatar = true);
+    try {
+      final photo = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 800,
+        maxHeight: 800,
+        imageQuality: 85,
+        requestFullMetadata: false,
+      );
+      if (!mounted || photo == null) return;
+      if (await photo.length() > PatientProfileRepository.maxAvatarBytes) {
+        throw const FormatException('Ukuran foto maksimal 5 MB.');
+      }
+      final bytes = await photo.readAsBytes();
+      if (!mounted) return;
+      await PatientProfileRepository.instance.saveAvatar(
+        bytes,
+        accountId: accountId,
+      );
+      if (!mounted || AuthRepository.instance.currentUser?.id != accountId)
+        return;
+      setState(() => _avatar = bytes);
+      showAppSnack(context, 'Foto profil diperbarui.');
+    } on FormatException catch (error) {
+      if (mounted) showAppSnack(context, error.message, success: false);
+    } catch (_) {
+      if (mounted) {
+        showAppSnack(
+          context,
+          'Foto profil gagal disimpan. Coba lagi.',
+          success: false,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingAvatar = false);
+    }
   }
 
   Future<void> _loadProfile() async {
@@ -153,6 +216,8 @@ class _ProfilePageState extends State<ProfilePage> {
             child: CircleAvatar(
               radius: 52,
               backgroundColor: scheme.primaryContainer,
+              foregroundImage: _avatar == null ? null : MemoryImage(_avatar!),
+              onForegroundImageError: _avatar == null ? null : (_, _) {},
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Image.asset(
@@ -162,7 +227,22 @@ class _ProfilePageState extends State<ProfilePage> {
               ),
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed:
+                _savingAvatar || AuthRepository.instance.currentUser == null
+                ? null
+                : _changeAvatar,
+            style: TextButton.styleFrom(
+              foregroundColor: scheme.onPrimary,
+              disabledForegroundColor: scheme.onPrimary.withValues(alpha: 0.7),
+            ),
+            icon: const Icon(Icons.photo_outlined, size: 18),
+            label: Text(
+              _savingAvatar ? 'Memproses foto…' : 'Ganti foto profil',
+            ),
+          ),
+          const SizedBox(height: 8),
           Text(
             _name,
             textAlign: TextAlign.center,
@@ -403,21 +483,15 @@ class _ProfilePageState extends State<ProfilePage> {
             scheme,
             Icons.lock_outline,
             'Ganti Password',
-            onTap: () => showAppSnack(
-              context,
-              'Fitur ganti password akan segera hadir',
-              success: false,
-            ),
+            onTap: _openChangePassword,
           ),
           _divider(),
           _menuItem(
             scheme,
             Icons.help_outline,
             'Bantuan',
-            onTap: () => showAppSnack(
-              context,
-              'Fitur bantuan akan segera hadir',
-              success: false,
+            onTap: () => Navigator.of(context, rootNavigator: true).push<void>(
+              MaterialPageRoute(builder: (_) => const ProfileHelpPage()),
             ),
           ),
           _divider(),
@@ -428,8 +502,13 @@ class _ProfilePageState extends State<ProfilePage> {
             onTap: () => showAboutDialog(
               context: context,
               applicationName: 'Telehealth App',
-              applicationVersion: '1.0.0',
-              applicationLegalese: '© 2026 Telehealth App',
+              applicationVersion: '0.1.0',
+              children: const [
+                Text(
+                  'Telehealth membantu pasien berkonsultasi dengan dokter, '
+                  'melihat catatan medis, dan mengatur pengingat obat.',
+                ),
+              ],
             ),
           ),
           _divider(),
@@ -473,6 +552,18 @@ class _ProfilePageState extends State<ProfilePage> {
   void _updatePreference(VoidCallback apply, String message) {
     setState(apply);
     showAppSnack(context, message);
+  }
+
+  Future<void> _openChangePassword() async {
+    final accountId = AuthRepository.instance.currentUser?.id;
+    final changed = await Navigator.of(context, rootNavigator: true).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ProfilePasswordPage(accountId: accountId),
+      ),
+    );
+    if (mounted && changed == true) {
+      showAppSnack(context, 'Password berhasil diganti.');
+    }
   }
 
   Future<void> _openEditProfile() async {
