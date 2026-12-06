@@ -1369,7 +1369,17 @@ class _EditDoctorProfileDialogState extends State<_EditDoctorProfileDialog> {
   }
 }
 
-/// Dialog stateful untuk atur jadwal praktik.
+/// Rentang waktu praktik hasil pembacaan nilai jadwal tersimpan.
+class _ScheduleRange {
+  const _ScheduleRange(this.start, this.end, this.closed);
+
+  final TimeOfDay start;
+  final TimeOfDay end;
+  final bool closed;
+}
+
+/// Dialog stateful untuk mengatur jadwal praktik memakai pemilih jam
+/// (tanpa mengetik manual dari keyboard).
 class _EditDoctorScheduleDialog extends StatefulWidget {
   const _EditDoctorScheduleDialog({required this.initialSchedule});
 
@@ -1381,25 +1391,146 @@ class _EditDoctorScheduleDialog extends StatefulWidget {
 }
 
 class _EditDoctorScheduleDialogState extends State<_EditDoctorScheduleDialog> {
-  late final TextEditingController _weekdayCtrl;
-  late final TextEditingController _weekendCtrl;
+  static const String _weekdayKey = 'Senin - Jumat';
+  static const String _saturdayKey = 'Sabtu';
+  static const String _sundayKey = 'Minggu';
+
+  late TimeOfDay _weekdayStart;
+  late TimeOfDay _weekdayEnd;
+  late bool _weekdayClosed;
+
+  late TimeOfDay _saturdayStart;
+  late TimeOfDay _saturdayEnd;
+  late bool _saturdayClosed;
+
+  late TimeOfDay _sundayStart;
+  late TimeOfDay _sundayEnd;
+  late bool _sundayClosed;
+
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    _weekdayCtrl = TextEditingController(
-      text: widget.initialSchedule['Senin - Jumat'] ?? '09:00 - 15:00',
+    final weekday = _parseRange(
+      widget.initialSchedule[_weekdayKey],
+      const TimeOfDay(hour: 9, minute: 0),
+      const TimeOfDay(hour: 15, minute: 0),
+      defaultClosed: false,
     );
-    _weekendCtrl = TextEditingController(
-      text: widget.initialSchedule['Sabtu'] ?? '09:00 - 12:00',
+    _weekdayStart = weekday.start;
+    _weekdayEnd = weekday.end;
+    _weekdayClosed = weekday.closed;
+
+    final saturday = _parseRange(
+      widget.initialSchedule[_saturdayKey],
+      const TimeOfDay(hour: 9, minute: 0),
+      const TimeOfDay(hour: 12, minute: 0),
+      defaultClosed: false,
     );
+    _saturdayStart = saturday.start;
+    _saturdayEnd = saturday.end;
+    _saturdayClosed = saturday.closed;
+
+    final sunday = _parseRange(
+      widget.initialSchedule[_sundayKey],
+      const TimeOfDay(hour: 9, minute: 0),
+      const TimeOfDay(hour: 12, minute: 0),
+      defaultClosed: true,
+    );
+    _sundayStart = sunday.start;
+    _sundayEnd = sunday.end;
+    _sundayClosed = sunday.closed;
   }
 
-  @override
-  void dispose() {
-    _weekdayCtrl.dispose();
-    _weekendCtrl.dispose();
-    super.dispose();
+  _ScheduleRange _parseRange(
+    String? value,
+    TimeOfDay fallbackStart,
+    TimeOfDay fallbackEnd, {
+    required bool defaultClosed,
+  }) {
+    final raw = (value ?? '').trim();
+    if (raw.isEmpty) {
+      return _ScheduleRange(fallbackStart, fallbackEnd, defaultClosed);
+    }
+    final lower = raw.toLowerCase();
+    if (lower.contains('libur') || lower.contains('on call')) {
+      return _ScheduleRange(fallbackStart, fallbackEnd, true);
+    }
+    final parts = raw.split(RegExp(r'\s*-\s*'));
+    final start = _parseTime(
+      parts.isNotEmpty ? parts.first : '',
+      fallbackStart,
+    );
+    final end = _parseTime(parts.length > 1 ? parts[1] : '', fallbackEnd);
+    return _ScheduleRange(start, end, false);
+  }
+
+  TimeOfDay _parseTime(String value, TimeOfDay fallback) {
+    final match = RegExp(r'(\d{1,2})[:.](\d{2})').firstMatch(value);
+    if (match == null) return fallback;
+    final hour = int.tryParse(match.group(1)!);
+    final minute = int.tryParse(match.group(2)!);
+    if (hour == null || minute == null || hour > 23 || minute > 59) {
+      return fallback;
+    }
+    return TimeOfDay(hour: hour, minute: minute);
+  }
+
+  String _format(TimeOfDay time) {
+    final hour = time.hour.toString().padLeft(2, '0');
+    final minute = time.minute.toString().padLeft(2, '0');
+    return '$hour:$minute';
+  }
+
+  bool _isValidRange(TimeOfDay start, TimeOfDay end) {
+    return (start.hour * 60 + start.minute) < (end.hour * 60 + end.minute);
+  }
+
+  Future<void> _pickTime({
+    required TimeOfDay initial,
+    required String helpText,
+    required ValueChanged<TimeOfDay> onPicked,
+  }) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: initial,
+      helpText: helpText,
+      builder: (ctx, child) => MediaQuery(
+        data: MediaQuery.of(ctx).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (picked != null) onPicked(picked);
+  }
+
+  void _submit() {
+    if (!_weekdayClosed && !_isValidRange(_weekdayStart, _weekdayEnd)) {
+      setState(
+        () => _error = 'Jam selesai "Senin - Jumat" harus setelah jam mulai.',
+      );
+      return;
+    }
+    if (!_saturdayClosed && !_isValidRange(_saturdayStart, _saturdayEnd)) {
+      setState(() => _error = 'Jam selesai "Sabtu" harus setelah jam mulai.');
+      return;
+    }
+    if (!_sundayClosed && !_isValidRange(_sundayStart, _sundayEnd)) {
+      setState(() => _error = 'Jam selesai "Minggu" harus setelah jam mulai.');
+      return;
+    }
+
+    Navigator.of(context).pop(<String, String>{
+      _weekdayKey: _weekdayClosed
+          ? 'Libur'
+          : '${_format(_weekdayStart)} - ${_format(_weekdayEnd)}',
+      _saturdayKey: _saturdayClosed
+          ? 'Libur'
+          : '${_format(_saturdayStart)} - ${_format(_saturdayEnd)}',
+      _sundayKey: _sundayClosed
+          ? 'Libur / On Call'
+          : '${_format(_sundayStart)} - ${_format(_sundayEnd)}',
+    });
   }
 
   @override
@@ -1415,28 +1546,59 @@ class _EditDoctorScheduleDialogState extends State<_EditDoctorScheduleDialog> {
         'Atur Jadwal Praktik Dokter',
         Icons.schedule,
       ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(height: 8),
-          TextField(
-            controller: _weekdayCtrl,
-            decoration: _dialogDecoration(
-              labelText: 'Senin - Jumat',
-              hintText: 'Contoh: 09:00 - 15:00',
-              prefixIcon: Icon(Icons.access_time),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Pilih jam mulai dan selesai. Aktifkan "Libur" untuk hari tanpa '
+              'praktik.',
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
             ),
-          ),
-          const SizedBox(height: 20),
-          TextField(
-            controller: _weekendCtrl,
-            decoration: _dialogDecoration(
-              labelText: 'Sabtu',
-              hintText: 'Contoh: 09:00 - 12:00',
-              prefixIcon: Icon(Icons.access_time),
+            const SizedBox(height: 16),
+            _buildDayGroup(
+              label: _weekdayKey,
+              closed: _weekdayClosed,
+              start: _weekdayStart,
+              end: _weekdayEnd,
+              onClosedChanged: (v) => setState(() => _weekdayClosed = v),
+              onStartChanged: (v) => setState(() => _weekdayStart = v),
+              onEndChanged: (v) => setState(() => _weekdayEnd = v),
             ),
-          ),
-        ],
+            _buildDayGroup(
+              label: _saturdayKey,
+              closed: _saturdayClosed,
+              start: _saturdayStart,
+              end: _saturdayEnd,
+              onClosedChanged: (v) => setState(() => _saturdayClosed = v),
+              onStartChanged: (v) => setState(() => _saturdayStart = v),
+              onEndChanged: (v) => setState(() => _saturdayEnd = v),
+            ),
+            _buildDayGroup(
+              label: _sundayKey,
+              closed: _sundayClosed,
+              start: _sundayStart,
+              end: _sundayEnd,
+              onClosedChanged: (v) => setState(() => _sundayClosed = v),
+              onStartChanged: (v) => setState(() => _sundayStart = v),
+              onEndChanged: (v) => setState(() => _sundayEnd = v),
+            ),
+            if (_error != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    _error!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
       actions: [
         Row(
@@ -1452,20 +1614,160 @@ class _EditDoctorScheduleDialogState extends State<_EditDoctorScheduleDialog> {
             Expanded(
               child: FilledButton(
                 style: _dialogButtonShape(FilledButton.styleFrom),
-                onPressed: () {
-                  Navigator.of(context).pop({
-                    'Senin - Jumat': _weekdayCtrl.text.trim(),
-                    'Sabtu': _weekendCtrl.text.trim(),
-                    'Minggu':
-                        widget.initialSchedule['Minggu'] ?? 'Libur / On Call',
-                  });
-                },
+                onPressed: _submit,
                 child: const Text('Simpan'),
               ),
             ),
           ],
         ),
       ],
+    );
+  }
+
+  Widget _buildDayGroup({
+    required String label,
+    required bool closed,
+    required TimeOfDay start,
+    required TimeOfDay end,
+    required ValueChanged<bool> onClosedChanged,
+    required ValueChanged<TimeOfDay> onStartChanged,
+    required ValueChanged<TimeOfDay> onEndChanged,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.calendar_month, size: 18, color: scheme.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                'Libur',
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              ),
+              const SizedBox(width: 2),
+              Transform.scale(
+                scale: 0.8,
+                child: Switch(
+                  value: closed,
+                  onChanged: onClosedChanged,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: _buildTimeField(
+                  label: 'Mulai',
+                  time: start,
+                  enabled: !closed,
+                  helpText: 'Jam mulai $label',
+                  onPicked: onStartChanged,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 16,
+                  color: Colors.grey.shade500,
+                ),
+              ),
+              Expanded(
+                child: _buildTimeField(
+                  label: 'Selesai',
+                  time: end,
+                  enabled: !closed,
+                  helpText: 'Jam selesai $label',
+                  onPicked: onEndChanged,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTimeField({
+    required String label,
+    required TimeOfDay time,
+    required bool enabled,
+    required String helpText,
+    required ValueChanged<TimeOfDay> onPicked,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: enabled
+          ? () =>
+                _pickTime(initial: time, helpText: helpText, onPicked: onPicked)
+          : null,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: enabled
+              ? scheme.surface
+              : scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: enabled
+                ? scheme.outlineVariant
+                : scheme.outlineVariant.withValues(alpha: 0.4),
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.access_time_rounded,
+              size: 16,
+              color: enabled ? scheme.primary : Colors.grey.shade400,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    enabled ? _format(time) : '--:--',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: enabled ? scheme.onSurface : Colors.grey.shade500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
