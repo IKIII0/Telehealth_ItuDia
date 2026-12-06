@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:Telehealth/core/routing/app_routes.dart';
 import 'package:Telehealth/core/widgets/app_dialogs.dart';
 import 'package:Telehealth/core/widgets/async_state.dart';
+import 'package:Telehealth/core/widgets/doctor_avatar_image.dart';
 import 'package:Telehealth/core/widgets/notification_bell.dart';
 import 'package:Telehealth/core/widgets/patient_assistant_shortcut.dart';
 import 'package:Telehealth/core/widgets/patient_nav_bar.dart';
@@ -18,6 +19,7 @@ import 'package:Telehealth/data/models/journal.dart';
 import 'package:Telehealth/data/models/medication.dart';
 import 'package:Telehealth/data/repositories/auth_repository.dart';
 import 'package:Telehealth/data/repositories/consultation_repository.dart';
+import 'package:Telehealth/data/repositories/doctor_profile_repository.dart';
 import 'package:Telehealth/data/repositories/conversation_repository.dart';
 import 'package:Telehealth/data/repositories/doctor_repository.dart';
 import 'package:Telehealth/data/repositories/journal_repository.dart';
@@ -59,6 +61,9 @@ class _DashboardPageState extends State<DashboardPage> {
   bool _loading = true;
   String? _error;
   List<Doctor> _recommended = const [];
+
+  /// `doctors.id` → Firebase UID dokter (untuk foto profil).
+  Map<String, String> _doctorUserIds = const {};
   List<Conversation> _activeConsultations = const [];
   List<JournalEntry> _journalEntries = const [];
   List<JournalCategory> _journalCategories = const [];
@@ -188,8 +193,18 @@ class _DashboardPageState extends State<DashboardPage> {
           .where((c) => c.type == 'dokter')
           .take(3)
           .toList();
+      Map<String, String> doctorUserIds = const {};
+      try {
+        doctorUserIds = await DoctorProfileRepository.instance.directoryUserIds(
+          doctors.map((doctor) => doctor.id),
+        );
+      } catch (_) {
+        // Foto profil opsional.
+      }
+      if (!mounted) return;
       setState(() {
         _recommended = doctors.take(3).toList();
+        _doctorUserIds = doctorUserIds;
         if (journalRevision == _journalRevision) {
           _journalEntries = results[1] as List<JournalEntry>;
         }
@@ -1514,12 +1529,9 @@ class _DashboardPageState extends State<DashboardPage> {
                   ),
                   leading: CircleAvatar(
                     backgroundColor: scheme.primaryContainer,
-                    child: Text(
-                      doc.initials,
-                      style: TextStyle(
-                        color: scheme.onPrimaryContainer,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    child: DoctorAvatarImage(
+                      userId: _doctorUserIds[doc.id] ?? '',
+                      size: 40,
                     ),
                   ),
                   title: Text(

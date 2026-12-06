@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:Telehealth/core/routing/app_routes.dart';
 import 'package:Telehealth/core/widgets/app_dialogs.dart';
+import 'package:Telehealth/core/widgets/doctor_avatar_image.dart';
 import 'package:Telehealth/core/widgets/app_icon.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
 import 'package:Telehealth/core/widgets/doctor_nav_bar.dart';
@@ -377,7 +378,10 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
               child: CircleAvatar(
                 radius: 17,
                 backgroundColor: Colors.white,
-                child: AppIcon('Dokter', size: 26, fallback: Icons.person),
+                child: DoctorAvatarImage(
+                  userId: AuthRepository.instance.currentUser?.id ?? '',
+                  size: 26,
+                ),
               ),
             ),
           ),
@@ -470,10 +474,10 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
         children: [
           Row(
             children: [
-              const AppIcon(
-                'Dokter',
+              DoctorAvatarImage(
+                userId: AuthRepository.instance.currentUser?.id ?? '',
                 size: 44,
-                fallback: Icons.medical_services_rounded,
+                fallbackIcon: Icons.medical_services_rounded,
               ),
               const SizedBox(width: 14),
               Expanded(
