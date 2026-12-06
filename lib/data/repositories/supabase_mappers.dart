@@ -271,6 +271,7 @@ ConsultationSession consultationSessionFromRow(Map<String, dynamic> row) {
     priority: row['priority']?.toString() ?? '',
     doctorName: row['doctor_name']?.toString() ?? '',
     doctorSpecialization: row['doctor_specialization']?.toString() ?? '',
+    doctorUserId: row['doctor_user_id']?.toString() ?? '',
   );
 }
 

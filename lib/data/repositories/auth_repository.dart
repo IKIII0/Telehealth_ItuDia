@@ -39,12 +39,11 @@ class AuthRepository extends ChangeNotifier {
   /// tertahan ketika jaringan atau Firestore tidak tersedia.
   static const Duration _firestoreTimeout = Duration(seconds: 5);
 
-  /// Template akun demo untuk nama dan profil dokter.
+  /// Template akun demo untuk nama dan role awal.
   ///
   /// Role yang dipakai aplikasi berasal dari Firestore. Template ini hanya
-  /// menyediakan role awal saat dokumen role pertama kali dibuat, serta data
-  /// profil dokter (spesialisasi, STR, rumah sakit) yang tidak disimpan di
-  /// Firestore.
+  /// menyediakan role awal saat dokumen role pertama kali dibuat. Data profil
+  /// dokter (spesialisasi, STR, rumah sakit) selalu dimuat dari database.
   static const List<_AccountTemplate> _accounts = [
     _AccountTemplate(
       user: AppUser(
@@ -62,23 +61,6 @@ class AuthRepository extends ChangeNotifier {
         email: 'dokter@gmail.com',
         role: UserRole.doctor,
         avatarColor: Color(0xFFE53935),
-        doctorProfile: DoctorProfile(
-          doctorId: 'doc1',
-          specialization: 'Spesialis Jantung & Pembuluh Darah',
-          strNumber: 'STR-2024-16284',
-          hospital: 'RS Jantung Harapan Kita',
-          experienceYears: 12,
-          bio:
-              'Spesialis jantung berpengalaman dalam penanganan penyakit '
-              'jantung koroner, aritmia, dan gagal jantung.',
-          practiceSchedule: {
-            'Senin - Jumat': '09:00 - 15:00',
-            'Sabtu': '09:00 - 12:00',
-            'Minggu': 'Libur / On Call',
-          },
-          phone: '+62 812 9000 1122',
-          verified: true,
-        ),
       ),
     ),
   ];
@@ -193,8 +175,7 @@ class AuthRepository extends ChangeNotifier {
     bool? verified,
   }) {
     if (_currentUser == null) return;
-    final currentProf =
-        _currentUser!.doctorProfile ?? DoctorProfile.simulatedDefault();
+    final currentProf = _currentUser!.doctorProfile ?? DoctorProfile.empty;
 
     final newProf = currentProf.copyWith(
       specialization: specialization,
@@ -303,9 +284,7 @@ class AuthRepository extends ChangeNotifier {
       role: role,
       avatarColor: template?.avatarColor ?? const Color(0xFF1E88E5),
       doctorProfile: role == UserRole.doctor
-          ? _doctorProfileFrom(registration) ??
-                template?.doctorProfile ??
-                DoctorProfile.simulatedDefault()
+          ? _doctorProfileFrom(registration) ?? DoctorProfile.empty
           : null,
     );
   }

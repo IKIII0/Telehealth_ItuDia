@@ -5,6 +5,7 @@ import 'package:Telehealth/core/events/app_events.dart';
 import 'package:Telehealth/core/routing/app_routes.dart';
 import 'package:Telehealth/core/widgets/app_dialogs.dart';
 import 'package:Telehealth/core/widgets/async_state.dart';
+import 'package:Telehealth/core/widgets/doctor_avatar_image.dart';
 import 'package:Telehealth/core/widgets/patient_assistant_shortcut.dart';
 import 'package:Telehealth/core/widgets/patient_nav_bar.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
@@ -586,9 +587,9 @@ class _ConsultationSessionItem extends StatelessWidget {
               CircleAvatar(
                 radius: 22,
                 backgroundColor: scheme.primaryContainer.withValues(alpha: 0.6),
-                child: Icon(
-                  Icons.medical_services_outlined,
-                  color: scheme.primary,
+                child: DoctorAvatarImage(
+                  userId: session.doctorUserId,
+                  size: 44,
                 ),
               ),
               const SizedBox(width: 12),

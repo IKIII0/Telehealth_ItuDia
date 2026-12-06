@@ -3,9 +3,11 @@ import 'package:go_router/go_router.dart';
 
 import 'package:Telehealth/core/routing/app_routes.dart';
 import 'package:Telehealth/core/widgets/async_state.dart';
+import 'package:Telehealth/core/widgets/doctor_avatar_image.dart';
 import 'package:Telehealth/core/widgets/notification_bell.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
 import 'package:Telehealth/data/models/doctor.dart';
+import 'package:Telehealth/data/repositories/doctor_profile_repository.dart';
 import 'package:Telehealth/data/repositories/doctor_repository.dart';
 
 class DoctorListPage extends StatefulWidget {
@@ -23,6 +25,9 @@ class _DoctorListPageState extends State<DoctorListPage> {
   bool _loading = true;
   String? _error;
   List<Doctor> _doctors = const [];
+
+  /// `doctors.id` → Firebase UID dokter (untuk foto profil).
+  Map<String, String> _doctorUserIds = const {};
 
   /// Opsi filter dibangun dari data repository + opsi "Semua".
   List<String> get _filters => [
@@ -43,9 +48,18 @@ class _DoctorListPageState extends State<DoctorListPage> {
     });
     try {
       final doctors = await DoctorRepository.instance.fetchAll();
+      Map<String, String> userIds = const {};
+      try {
+        userIds = await DoctorProfileRepository.instance.directoryUserIds(
+          doctors.map((doctor) => doctor.id),
+        );
+      } catch (_) {
+        // Foto profil opsional; direktori tetap tampil tanpa foto.
+      }
       if (!mounted) return;
       setState(() {
         _doctors = doctors;
+        _doctorUserIds = userIds;
         _loading = false;
       });
     } catch (e) {
@@ -269,6 +283,7 @@ class _DoctorListPageState extends State<DoctorListPage> {
                     final doctor = filtered[index];
                     return _DoctorCard(
                       doctor: doctor,
+                      doctorUserId: _doctorUserIds[doctor.id] ?? '',
                       formatPrice: _formatPrice,
                       onTap: () => _openDetail(doctor),
                     );
@@ -284,11 +299,13 @@ class _DoctorListPageState extends State<DoctorListPage> {
 
 class _DoctorCard extends StatelessWidget {
   final Doctor doctor;
+  final String doctorUserId;
   final String Function(int) formatPrice;
   final VoidCallback onTap;
 
   const _DoctorCard({
     required this.doctor,
+    required this.doctorUserId,
     required this.formatPrice,
     required this.onTap,
   });
@@ -321,13 +338,7 @@ class _DoctorCard extends StatelessWidget {
                   CircleAvatar(
                     radius: 36,
                     backgroundColor: avatarColor.withValues(alpha: 0.15),
-                    child: Padding(
-                      padding: const EdgeInsets.all(10),
-                      child: Image.asset(
-                        RoleBadge.doctorIcon,
-                        filterQuality: FilterQuality.high,
-                      ),
-                    ),
+                    child: DoctorAvatarImage(userId: doctorUserId, size: 72),
                   ),
                   Positioned(
                     right: 2,
