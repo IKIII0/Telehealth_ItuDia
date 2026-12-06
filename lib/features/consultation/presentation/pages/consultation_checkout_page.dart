@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:Telehealth/core/events/app_events.dart';
 import 'package:Telehealth/core/routing/app_routes.dart';
 import 'package:Telehealth/core/widgets/app_dialogs.dart';
+import 'package:Telehealth/core/widgets/doctor_avatar_image.dart';
 import 'package:Telehealth/core/widgets/async_state.dart';
 import 'package:Telehealth/data/models/consultation_session.dart';
 import 'package:Telehealth/data/models/doctor.dart';
@@ -11,6 +12,7 @@ import 'package:Telehealth/data/repositories/auth_repository.dart';
 import 'package:Telehealth/data/repositories/chat_repository.dart';
 import 'package:Telehealth/data/repositories/consultation_repository.dart';
 import 'package:Telehealth/data/repositories/conversation_repository.dart';
+import 'package:Telehealth/data/repositories/doctor_profile_repository.dart';
 import 'package:Telehealth/data/repositories/doctor_repository.dart';
 
 /// Halaman checkout konsultasi (alur seperti Halodoc):
@@ -42,6 +44,7 @@ class _ConsultationCheckoutPageState extends State<ConsultationCheckoutPage> {
 
   Doctor? _doctor;
   bool _loadingDoctor = false;
+  String _doctorUserId = '';
 
   int _selectedMethod = 0;
   bool _paying = false;
@@ -56,6 +59,7 @@ class _ConsultationCheckoutPageState extends State<ConsultationCheckoutPage> {
   void initState() {
     super.initState();
     _doctor = widget.doctor;
+    if (_doctor != null) _loadDoctorUserId(_doctor!);
 
     _methods = const [
       _PaymentMethod(
@@ -82,6 +86,18 @@ class _ConsultationCheckoutPageState extends State<ConsultationCheckoutPage> {
     if (_doctor == null) _loadDoctor();
   }
 
+  Future<void> _loadDoctorUserId(Doctor doctor) async {
+    try {
+      final ids = await DoctorProfileRepository.instance.directoryUserIds([
+        doctor.id,
+      ]);
+      if (!mounted) return;
+      setState(() => _doctorUserId = ids[doctor.id] ?? '');
+    } catch (_) {
+      // Foto profil opsional.
+    }
+  }
+
   Future<void> _loadDoctor() async {
     setState(() => _loadingDoctor = true);
     try {
@@ -91,6 +107,7 @@ class _ConsultationCheckoutPageState extends State<ConsultationCheckoutPage> {
         _doctor = doctor;
         _loadingDoctor = false;
       });
+      if (doctor != null) await _loadDoctorUserId(doctor);
     } catch (_) {
       if (!mounted) return;
       setState(() => _loadingDoctor = false);
@@ -476,7 +493,7 @@ class _ConsultationCheckoutPageState extends State<ConsultationCheckoutPage> {
           CircleAvatar(
             radius: 26,
             backgroundColor: doctor.avatarColor.withValues(alpha: 0.15),
-            child: Icon(Icons.person, color: doctor.avatarColor, size: 28),
+            child: DoctorAvatarImage(userId: _doctorUserId, size: 52),
           ),
           const SizedBox(width: 12),
           Expanded(

@@ -47,6 +47,7 @@ class ConsultationSession {
     this.priority = '',
     this.doctorName = '',
     this.doctorSpecialization = '',
+    this.doctorUserId = '',
   });
 
   final String sessionId;
@@ -73,6 +74,9 @@ class ConsultationSession {
   /// Nama & spesialisasi dokter (snapshot dari database).
   final String doctorName;
   final String doctorSpecialization;
+
+  /// Firebase UID dokter (dipakai memuat foto profil dokter).
+  final String doctorUserId;
 
   /// `true` bila masih berupa permintaan yang belum ditanggapi dokter.
   bool get isRequest => status == ConsultationStatus.requested;
@@ -106,6 +110,7 @@ class ConsultationSession {
       priority: priority,
       doctorName: doctorName,
       doctorSpecialization: doctorSpecialization,
+      doctorUserId: doctorUserId,
     );
   }
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:Telehealth/core/widgets/app_dialogs.dart';
+import 'package:Telehealth/core/widgets/doctor_avatar_image.dart';
 import 'package:Telehealth/data/models/consultation_session.dart';
 import 'package:Telehealth/data/repositories/consultation_repository.dart';
 
@@ -173,9 +174,9 @@ class _SessionCard extends StatelessWidget {
                     backgroundColor: scheme.primaryContainer.withValues(
                       alpha: 0.6,
                     ),
-                    child: Icon(
-                      Icons.medical_services_outlined,
-                      color: scheme.primary,
+                    child: DoctorAvatarImage(
+                      userId: session.doctorUserId,
+                      size: 44,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -413,21 +414,37 @@ class _PatientConsultationRoomPageState
       appBar: AppBar(
         backgroundColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        title: Row(
           children: [
-            Text(
-              session?.doctorName.isNotEmpty == true
-                  ? session!.doctorName
-                  : 'Konsultasi',
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-              overflow: TextOverflow.ellipsis,
-            ),
-            if (session != null)
-              Text(
-                session.status.label,
-                style: const TextStyle(fontSize: 11, color: Colors.white70),
+            if (session != null) ...[
+              DoctorAvatarImage(userId: session.doctorUserId, size: 36),
+              const SizedBox(width: 10),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    session?.doctorName.isNotEmpty == true
+                        ? session!.doctorName
+                        : 'Konsultasi',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (session != null)
+                    Text(
+                      session.status.label,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Colors.white70,
+                      ),
+                    ),
+                ],
               ),
+            ),
           ],
         ),
         actions: [
