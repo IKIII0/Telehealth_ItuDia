@@ -14,6 +14,7 @@ import 'package:Telehealth/core/widgets/role_badge.dart';
 import 'package:Telehealth/data/models/doctor_profile.dart';
 import 'package:Telehealth/data/repositories/auth_repository.dart';
 import 'package:Telehealth/data/repositories/doctor_profile_repository.dart';
+import 'package:Telehealth/features/profile/presentation/pages/profile_password_page.dart';
 import 'package:Telehealth/features/profile/presentation/pages/profile_photo_crop_page.dart';
 
 /// Halaman profil dokter.
@@ -698,10 +699,7 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
             scheme,
             Icons.lock_outline,
             'Ganti Password Akun',
-            onTap: () => showAppSnack(
-              context,
-              'Tautan ubah kata sandi dapat diakses lewat menu reset password.',
-            ),
+            onTap: _openChangePassword,
           ),
           _divider(),
           _menuItem(
@@ -907,6 +905,30 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
       context,
       saved ? message : 'Preferensi tersimpan lokal, gagal sinkron database',
       success: saved,
+    );
+  }
+
+  Future<void> _openChangePassword() async {
+    final accountId = AuthRepository.instance.currentUser?.id;
+    if (accountId == null) {
+      showAppSnack(
+        context,
+        'Silakan masuk kembali untuk mengganti password.',
+        success: false,
+      );
+      return;
+    }
+
+    final changed = await Navigator.of(context, rootNavigator: true).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ProfilePasswordPage(accountId: accountId),
+      ),
+    );
+    if (!mounted || changed != true) return;
+    showAppSnack(
+      context,
+      'Password akun berhasil diganti. Gunakan password baru saat masuk berikutnya.',
+      title: 'Berhasil',
     );
   }
 
