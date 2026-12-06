@@ -1,14 +1,20 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:Telehealth/core/routing/app_routes.dart';
 import 'package:Telehealth/core/widgets/app_dialogs.dart';
-import 'package:Telehealth/core/widgets/app_icon.dart';
+import 'package:Telehealth/core/widgets/doctor_avatar_image.dart';
 import 'package:Telehealth/core/widgets/doctor_nav_bar.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
 import 'package:Telehealth/data/models/doctor_profile.dart';
 import 'package:Telehealth/data/repositories/auth_repository.dart';
 import 'package:Telehealth/data/repositories/doctor_profile_repository.dart';
+import 'package:Telehealth/features/profile/presentation/pages/profile_photo_crop_page.dart';
 
 /// Halaman profil dokter.
 ///
@@ -41,6 +47,7 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
   bool _notifChatMessage = true;
   bool _acceptingConsultations = true;
   bool _autoSummarize = true;
+  bool _savingAvatar = false;
 
   @override
   void initState() {
@@ -215,7 +222,10 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
                 child: CircleAvatar(
                   radius: 52,
                   backgroundColor: Colors.white,
-                  child: AppIcon('Dokter', size: 84, fallback: Icons.person),
+                  child: DoctorAvatarImage(
+                    userId: AuthRepository.instance.currentUser?.id ?? '',
+                    size: 84,
+                  ),
                 ),
               ),
               Positioned(
@@ -231,6 +241,39 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
                     radius: 12,
                     backgroundColor: Color(0xFF2E7D32),
                     child: Icon(Icons.check, size: 16, color: Colors.white),
+                  ),
+                ),
+              ),
+              Positioned(
+                bottom: 0,
+                left: 0,
+                child: GestureDetector(
+                  onTap: _savingAvatar ? null : _changeAvatar,
+                  child: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: scheme.outlineVariant),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.12),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: _savingAvatar
+                        ? const Padding(
+                            padding: EdgeInsets.all(9),
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Icon(
+                            Icons.photo_camera_outlined,
+                            size: 18,
+                            color: scheme.primary,
+                          ),
                   ),
                 ),
               ),
@@ -865,6 +908,85 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
       saved ? message : 'Preferensi tersimpan lokal, gagal sinkron database',
       success: saved,
     );
+  }
+
+  /// Pilih, potong, lalu unggah foto profil dokter.
+  Future<void> _changeAvatar() async {
+    final accountId = AuthRepository.instance.currentUser?.id;
+    if (accountId == null || _savingAvatar) return;
+
+    setState(() => _savingAvatar = true);
+    try {
+      final photo = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 800,
+        maxHeight: 800,
+        imageQuality: 85,
+        requestFullMetadata: false,
+      );
+      if (!mounted || photo == null) return;
+      if (await photo.length() > DoctorProfileRepository.maxAvatarBytes) {
+        throw const FormatException('Ukuran foto maksimal 5 MB.');
+      }
+      final original = await photo.readAsBytes();
+      if (!mounted) return;
+      final codec = await ui.instantiateImageCodecWithSize(
+        await ui.ImmutableBuffer.fromUint8List(original),
+        getTargetSize: (width, height) => width >= height
+            ? ui.TargetImageSize(width: width > 800 ? 800 : width)
+            : ui.TargetImageSize(height: height > 800 ? 800 : height),
+      );
+      final ui.Image image;
+      try {
+        image = (await codec.getNextFrame()).image;
+      } finally {
+        codec.dispose();
+      }
+      final Uint8List? bytes;
+      try {
+        if (!mounted || AuthRepository.instance.currentUser?.id != accountId) {
+          return;
+        }
+        final route = MaterialPageRoute<Uint8List>(
+          builder: (_) => ProfilePhotoCropPage(image: image),
+        );
+        bytes = await Navigator.of(context, rootNavigator: true).push(route);
+        await route.completed;
+      } finally {
+        image.dispose();
+      }
+      if (!mounted || bytes == null) return;
+      await DoctorProfileRepository.instance.saveAvatar(bytes);
+      if (!mounted) return;
+      showAppSnack(
+        context,
+        'Foto profil dokter berhasil diperbarui.',
+        title: 'Berhasil',
+      );
+    } on FormatException catch (error) {
+      if (mounted) showAppSnack(context, error.message, success: false);
+    } on StorageException catch (error) {
+      if (!mounted) return;
+      final message = switch (error.statusCode) {
+        '401' || '403' => 'Akses penyimpanan ditolak. Silakan masuk kembali.',
+        '404' => 'Penyimpanan foto profil belum tersedia.',
+        '413' => 'Ukuran foto maksimal 5 MB.',
+        _ => 'Foto profil gagal disimpan. Coba lagi.',
+      };
+      showAppSnack(context, message, success: false);
+    } on StateError catch (error) {
+      if (mounted) showAppSnack(context, error.message, success: false);
+    } catch (_) {
+      if (mounted) {
+        showAppSnack(
+          context,
+          'Foto profil gagal disimpan. Coba lagi.',
+          success: false,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingAvatar = false);
+    }
   }
 
   Future<bool> _saveSettings() async {
