@@ -24,6 +24,37 @@ class DoctorSettings {
   final int dailyQuota;
 }
 
+/// Profil akun dokter lengkap dari database (`profile_overview`).
+class DoctorAccountProfile {
+  const DoctorAccountProfile({
+    required this.name,
+    required this.email,
+    required this.phone,
+    required this.specialization,
+    required this.strNumber,
+    required this.hospital,
+    required this.experienceYears,
+    required this.bio,
+    required this.practiceSchedule,
+    required this.verified,
+    required this.directoryDoctorId,
+    required this.settings,
+  });
+
+  final String name;
+  final String email;
+  final String phone;
+  final String specialization;
+  final String strNumber;
+  final String hospital;
+  final int experienceYears;
+  final String bio;
+  final Map<String, String> practiceSchedule;
+  final bool verified;
+  final String directoryDoctorId;
+  final DoctorSettings settings;
+}
+
 /// Repository profil & pengaturan dokter di Supabase.
 ///
 /// `null` client berarti aplikasi memakai data lokal (mode simulasi).
@@ -131,6 +162,53 @@ class DoctorProfileRepository {
     return raw.map((key, value) => MapEntry(key.toString(), value.toString()));
   }
 
+  /// Nama tampilan akun (profiles.full_name), atau `null` bila tidak tersedia.
+  Future<String?> loadDisplayName() async {
+    final db = _db;
+    final uid = _uid;
+    if (db == null || uid == null) return null;
+    try {
+      final row = await db
+          .from('profiles')
+          .select('full_name')
+          .eq('id', uid)
+          .maybeSingle();
+      final name = row?['full_name']?.toString().trim() ?? '';
+      return name.isEmpty ? null : name;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Ambil profil akun dokter + preferensi dalam satu panggilan.
+  Future<DoctorAccountProfile?> loadAccount() async {
+    final db = _db;
+    final uid = _uid;
+    if (db == null || uid == null) return null;
+
+    final row = await db
+        .from('profile_overview')
+        .select()
+        .eq('id', uid)
+        .maybeSingle();
+    if (row == null) return null;
+
+    return DoctorAccountProfile(
+      name: row['full_name']?.toString() ?? '',
+      email: row['email']?.toString() ?? '',
+      phone: row['phone']?.toString() ?? '',
+      specialization: row['specialization']?.toString() ?? '',
+      strNumber: row['str_number']?.toString() ?? '',
+      hospital: row['hospital']?.toString() ?? '',
+      experienceYears: (row['experience_years'] as num?)?.toInt() ?? 0,
+      bio: row['bio']?.toString() ?? '',
+      practiceSchedule: _scheduleFrom(row['practice_schedule']),
+      verified: row['verified'] as bool? ?? false,
+      directoryDoctorId: row['directory_doctor_id']?.toString() ?? '',
+      settings: (await fetchSettings()) ?? const DoctorSettings(),
+    );
+  }
+
   /// Ambil profil dokter milik akun yang login.
   Future<DoctorProfile?> fetchMine() async {
     final db = _db;
@@ -183,6 +261,9 @@ class DoctorProfileRepository {
   }
 
   /// Simpan data profil (kredensial, bio, jadwal) dan nama/telepon akun.
+  ///
+  /// Bila [directoryDoctorId] diisi, baris direktori `doctors` ikut diperbarui
+  /// agar pasien melihat data terbaru (nama, spesialisasi, RS, bio).
   Future<void> saveProfile({
     required String name,
     required String phone,
@@ -192,6 +273,7 @@ class DoctorProfileRepository {
     required int experienceYears,
     required String bio,
     Map<String, String> practiceSchedule = const {},
+    String directoryDoctorId = '',
   }) async {
     final db = _db;
     final uid = _uid;
@@ -211,6 +293,23 @@ class DoctorProfileRepository {
         .from('profiles')
         .update({'full_name': name, 'phone': phone.isEmpty ? null : phone})
         .eq('id', uid);
+
+    if (directoryDoctorId.isNotEmpty) {
+      try {
+        await db
+            .from('doctors')
+            .update({
+              'name': name,
+              'specialization': specialization,
+              'hospital': hospital,
+              'bio': bio,
+              'experience': experienceYears,
+            })
+            .eq('id', directoryDoctorId);
+      } catch (_) {
+        // Direktori opsional; profil akun tetap tersimpan.
+      }
+    }
   }
 
   /// Simpan jadwal praktik saja.

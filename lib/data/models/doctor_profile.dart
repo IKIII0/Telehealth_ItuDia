@@ -53,6 +53,20 @@ class DoctorProfile {
     );
   }
 
+  /// Profil dokter kosong untuk fallback saat data belum termuat dari
+  /// database. Dipakai agar aplikasi tidak menampilkan data dummy.
+  static const DoctorProfile empty = DoctorProfile(
+    doctorId: '',
+    specialization: '',
+    strNumber: '',
+    hospital: '',
+    experienceYears: 0,
+    bio: '',
+    practiceSchedule: {},
+    phone: '',
+    verified: false,
+  );
+
   /// Profil simulasi default untuk dokter yang login.
   static DoctorProfile simulatedDefault() {
     return const DoctorProfile(
