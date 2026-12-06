@@ -67,32 +67,47 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
     if (!repo.isRemote) return;
 
     try {
-      final remote = await repo.fetchMine();
-      final settings = await repo.fetchSettings();
+      final account = await repo.loadAccount();
       if (!mounted) return;
+      if (account == null) return;
+
       setState(() {
-        if (remote != null) {
-          if (remote.specialization.isNotEmpty) {
-            _specialization = remote.specialization;
-          }
-          if (remote.strNumber.isNotEmpty) _strNumber = remote.strNumber;
-          if (remote.hospital.isNotEmpty) _hospital = remote.hospital;
-          if (remote.experienceYears > 0) {
-            _experienceYears = remote.experienceYears;
-          }
-          if (remote.bio.isNotEmpty) _bio = remote.bio;
-          if (remote.practiceSchedule.isNotEmpty) {
-            _schedule = Map.from(remote.practiceSchedule);
-          }
-          _verified = remote.verified;
-        }
-        if (settings != null) {
-          _acceptingConsultations = settings.acceptingConsultations;
-          _notifNewPatient = settings.notifyNewRequest;
-          _notifChatMessage = settings.notifyChatMessage;
-          _autoSummarize = settings.autoSummarize;
-        }
+        if (account.name.isNotEmpty) _name = account.name;
+        if (account.email.isNotEmpty) _email = account.email;
+        _phone = account.phone;
+        _specialization = account.specialization;
+        _strNumber = account.strNumber;
+        _hospital = account.hospital;
+        _experienceYears = account.experienceYears;
+        _bio = account.bio;
+        _schedule = Map.from(account.practiceSchedule);
+        _verified = account.verified;
+        _acceptingConsultations = account.settings.acceptingConsultations;
+        _notifNewPatient = account.settings.notifyNewRequest;
+        _notifChatMessage = account.settings.notifyChatMessage;
+        _autoSummarize = account.settings.autoSummarize;
       });
+
+      // Selaraskan sesi lokal agar layar lain memakai data database.
+      final user = AuthRepository.instance.currentUser;
+      if (user != null) {
+        AuthRepository.instance.updateCurrentUser(
+          user.copyWith(
+            name: account.name.isEmpty ? null : account.name,
+            doctorProfile: DoctorProfile(
+              doctorId: account.directoryDoctorId,
+              specialization: account.specialization,
+              strNumber: account.strNumber,
+              hospital: account.hospital,
+              experienceYears: account.experienceYears,
+              bio: account.bio,
+              practiceSchedule: account.practiceSchedule,
+              phone: account.phone,
+              verified: account.verified,
+            ),
+          ),
+        );
+      }
     } catch (error) {
       debugPrint('[DoctorProfilePage] gagal memuat profil dokter: $error');
     }
@@ -100,36 +115,26 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
 
   void _applyLocalProfile() {
     final user = AuthRepository.instance.currentUser;
-    final profile = user?.doctorProfile ?? DoctorProfile.simulatedDefault();
+    final profile = user?.doctorProfile;
 
-    _name = user?.name ?? 'dr. Rifki Al Sauqy, Sp.JP';
-    _email = user?.email ?? 'dokter@gmail.com';
-    _phone = profile.phone.isNotEmpty ? profile.phone : '+62 812 9000 1122';
-    _specialization = profile.specialization.isNotEmpty
-        ? profile.specialization
-        : 'Spesialis Jantung & Pembuluh Darah';
-    _strNumber = profile.strNumber.isNotEmpty
-        ? profile.strNumber
-        : 'STR-2024-16284';
-    _hospital = profile.hospital.isNotEmpty
-        ? profile.hospital
-        : 'RS Jantung Harapan Kita';
-    _experienceYears = profile.experienceYears > 0
-        ? profile.experienceYears
-        : 12;
-    _bio = profile.bio.isNotEmpty
-        ? profile.bio
-        : 'Spesialis jantung berpengalaman dalam penanganan penyakit '
-              'jantung koroner, aritmia, dan gagal jantung. Melayani '
-              'konsultasi Telehealth dan edukasi pencegahan kardiovaskular.';
-    _schedule = profile.practiceSchedule.isNotEmpty
+    _name = user?.name ?? '';
+    _email = user?.email ?? '';
+    _phone = profile?.phone ?? '';
+    _specialization = profile?.specialization ?? '';
+    _strNumber = profile?.strNumber ?? '';
+    _hospital = profile?.hospital ?? '';
+    _experienceYears = profile?.experienceYears ?? 0;
+    _bio = profile?.bio ?? '';
+    _schedule = profile != null && profile.practiceSchedule.isNotEmpty
         ? Map.from(profile.practiceSchedule)
-        : {
-            'Senin - Jumat': '09:00 - 15:00',
-            'Sabtu': '09:00 - 12:00',
-            'Minggu': 'Libur / On Call',
-          };
-    _verified = profile.verified;
+        : const {};
+    _verified = profile?.verified ?? false;
+  }
+
+  /// Teks pengganti agar profil yang belum diisi tidak tampak seperti data palsu.
+  String _orDash(String value) {
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? 'Belum diisi' : trimmed;
   }
 
   @override
@@ -292,7 +297,9 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
           ),
           const SizedBox(height: 6),
           Text(
-            _specialization,
+            _specialization.trim().isEmpty
+                ? 'Spesialisasi belum diisi'
+                : _specialization,
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 14,
@@ -302,7 +309,7 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
           ),
           const SizedBox(height: 4),
           Text(
-            _email,
+            _email.trim().isEmpty ? 'Email belum diisi' : _email,
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 13, color: Colors.white60),
           ),
@@ -485,15 +492,27 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
   // ── Informasi Kredensial & Praktik Medis ─────────────────────────────────────
   Widget _buildCredentialsCard(ColorScheme scheme) {
     final rows = [
-      (Icons.local_hospital_outlined, 'Rumah Sakit Praktik', _hospital),
-      (Icons.workspace_premium_outlined, 'Spesialisasi', _specialization),
-      (Icons.badge_outlined, 'Nomor STR (Surat Tanda Registrasi)', _strNumber),
+      (
+        Icons.local_hospital_outlined,
+        'Rumah Sakit Praktik',
+        _orDash(_hospital),
+      ),
+      (
+        Icons.workspace_premium_outlined,
+        'Spesialisasi',
+        _orDash(_specialization),
+      ),
+      (
+        Icons.badge_outlined,
+        'Nomor STR (Surat Tanda Registrasi)',
+        _orDash(_strNumber),
+      ),
       (
         Icons.history_edu_outlined,
         'Pengalaman Praktik Klinis',
-        '$_experienceYears tahun',
+        _experienceYears > 0 ? '$_experienceYears tahun' : 'Belum diisi',
       ),
-      (Icons.phone_outlined, 'Nomor Telepon Praktik', _phone),
+      (Icons.phone_outlined, 'Nomor Telepon Praktik', _orDash(_phone)),
       (
         Icons.verified_user_outlined,
         'Status Verifikasi Kredensial',
@@ -521,7 +540,12 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
             _infoRow(scheme, r.$1, r.$2, r.$3),
             const Divider(height: 28),
           ],
-          _infoRow(scheme, Icons.notes_rounded, 'Bio & Keahlian Medis', _bio),
+          _infoRow(
+            scheme,
+            Icons.notes_rounded,
+            'Bio & Keahlian Medis',
+            _orDash(_bio),
+          ),
         ],
       ),
     );
@@ -544,6 +568,19 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
       ),
       child: Column(
         children: [
+          if (_schedule.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHighest.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(
+                'Jadwal praktik belum diatur. Tekan "Atur" untuk menambahkan.',
+                style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+              ),
+            ),
           for (final entry in _schedule.entries)
             Container(
               margin: const EdgeInsets.only(bottom: 12),
@@ -781,16 +818,6 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
       final updatedExp = result['experienceYears'] as int;
       final updatedBio = result['bio'] as String;
 
-      AuthRepository.instance.updateDoctorProfile(
-        name: updatedName,
-        phone: updatedPhone,
-        specialization: updatedSpec,
-        hospital: updatedHospital,
-        strNumber: updatedStr,
-        experienceYears: updatedExp,
-        bio: updatedBio,
-      );
-
       setState(() {
         _name = updatedName;
         _phone = updatedPhone;
@@ -801,7 +828,20 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
         _bio = updatedBio;
       });
 
+      // Simpan ke database lebih dulu, lalu beri tahu sesi lokal agar layar
+      // lain (dashboard) memuat ulang data terbaru dari database.
       final saved = await _persistProfile();
+
+      AuthRepository.instance.updateDoctorProfile(
+        name: updatedName,
+        phone: updatedPhone,
+        specialization: updatedSpec,
+        hospital: updatedHospital,
+        strNumber: updatedStr,
+        experienceYears: updatedExp,
+        bio: updatedBio,
+      );
+
       if (!mounted) return;
       showAppSnack(
         context,
@@ -821,8 +861,6 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
     );
 
     if (result != null && mounted) {
-      AuthRepository.instance.updateDoctorProfile(practiceSchedule: result);
-
       setState(() {
         _schedule = result;
       });
@@ -839,6 +877,8 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
         }
         return;
       }
+
+      AuthRepository.instance.updateDoctorProfile(practiceSchedule: result);
 
       if (!mounted) return;
       showAppSnack(context, 'Jadwal praktik dokter berhasil diperbarui');
@@ -1043,6 +1083,8 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
         experienceYears: _experienceYears,
         bio: _bio,
         practiceSchedule: _schedule,
+        directoryDoctorId:
+            AuthRepository.instance.currentUser?.doctorProfile?.doctorId ?? '',
       );
       return true;
     } catch (error) {

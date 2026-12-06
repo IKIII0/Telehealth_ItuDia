@@ -11,6 +11,7 @@ import 'package:Telehealth/data/models/consultation_session.dart';
 import 'package:Telehealth/data/models/doctor_profile.dart';
 import 'package:Telehealth/data/repositories/auth_repository.dart';
 import 'package:Telehealth/data/repositories/consultation_repository.dart';
+import 'package:Telehealth/data/repositories/doctor_profile_repository.dart';
 
 /// Model dummy permintaan konsultasi dari pasien.
 class _ConsultationRequest {
@@ -60,6 +61,19 @@ class _DoctorAppointment {
   final bool isActiveNow;
 }
 
+/// Profil dokter kosong sebagai fallback saat data belum tersedia.
+const DoctorProfile _emptyDoctorProfile = DoctorProfile(
+  doctorId: '',
+  specialization: '',
+  strNumber: '',
+  hospital: '',
+  experienceYears: 0,
+  bio: '',
+  practiceSchedule: {},
+  phone: '',
+  verified: false,
+);
+
 /// Halaman utama (dashboard) untuk dokter.
 ///
 /// Menyajikan jadwal kerja dokter, statistik praktik, antrean pasien yang
@@ -90,20 +104,64 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
   int _queueFilled = 8;
   int _dailyQuota = 12;
 
+  /// Nama akun dari tabel `profiles` (hasil edit profil dokter).
+  String? _profileName;
+
+  /// Profil dokter dari database (spesialisasi, RS, jadwal praktik).
+  DoctorProfile? _accountProfile;
+
   @override
   void initState() {
     super.initState();
+    AuthRepository.instance.addListener(_onAuthChanged);
     _loadDashboard();
+  }
+
+  /// Muat ulang data saat profil dokter diperbarui dari halaman lain.
+  void _onAuthChanged() {
+    if (!mounted) return;
+    _loadDashboard();
+  }
+
+  @override
+  void dispose() {
+    AuthRepository.instance.removeListener(_onAuthChanged);
+    super.dispose();
   }
 
   Future<void> _loadDashboard() async {
     try {
       final data = await _repo.getDashboardData();
+      String? profileName;
+      DoctorProfile? accountProfile;
+      try {
+        final account = await DoctorProfileRepository.instance.loadAccount();
+        profileName = (account?.name.trim().isEmpty ?? true)
+            ? null
+            : account!.name.trim();
+        if (account != null) {
+          accountProfile = DoctorProfile(
+            doctorId: account.directoryDoctorId,
+            specialization: account.specialization,
+            strNumber: account.strNumber,
+            hospital: account.hospital,
+            experienceYears: account.experienceYears,
+            bio: account.bio,
+            practiceSchedule: account.practiceSchedule,
+            phone: account.phone,
+            verified: account.verified,
+          );
+        }
+      } catch (_) {
+        // Nama & profil dari sesi lokal tetap dipakai bila gagal.
+      }
       if (!mounted) return;
       setState(() {
         _completedTotal = data.completedTotal;
         _queueFilled = data.queueFilled;
         _dailyQuota = data.dailyQuota;
+        _profileName = profileName;
+        _accountProfile = accountProfile;
         _requests = data.isRemote
             ? data.requests.map(_requestFromSession).toList()
             : _demoRequests();
@@ -290,7 +348,8 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final user = AuthRepository.instance.currentUser;
-    final profile = user?.doctorProfile ?? DoctorProfile.simulatedDefault();
+    final profile =
+        _accountProfile ?? user?.doctorProfile ?? _emptyDoctorProfile;
 
     final pendingRequests = _requests
         .where((r) => r.status == _RequestStatus.pending)
@@ -312,7 +371,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
               style: TextStyle(fontSize: 12, color: Colors.white70),
             ),
             Text(
-              user?.name ?? 'dr. Rifki Al Sauqy, Sp.JP',
+              _profileName ?? user?.name ?? 'Dokter',
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               overflow: TextOverflow.ellipsis,
             ),
@@ -400,7 +459,11 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // ── 1. Banner Dokter & Ringkasan Statistik ────────────────────
-              _buildDoctorHeaderCard(scheme, user?.name, profile),
+              _buildDoctorHeaderCard(
+                scheme,
+                _profileName ?? user?.name,
+                profile,
+              ),
               const SizedBox(height: 16),
 
               // ── 2. Jadwal Kerja Dokter ────────────────────────────────────
@@ -436,6 +499,14 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
         ),
       ),
     );
+  }
+
+  String _profileSubtitle(DoctorProfile profile) {
+    final parts = [
+      profile.specialization.trim(),
+      profile.hospital.trim(),
+    ].where((p) => p.isNotEmpty).toList();
+    return parts.isEmpty ? 'Info profil belum dilengkapi' : parts.join(' • ');
   }
 
   // ── Header Banner Dokter & Ringkasan Statistik ──────────────────────────────
@@ -485,16 +556,17 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      name ?? 'dr. Rifki Al Sauqy, Sp.JP',
+                      name ?? 'Dokter',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 17,
                         fontWeight: FontWeight.bold,
                       ),
+                      overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${profile.specialization} • ${profile.hospital}',
+                      _profileSubtitle(profile),
                       style: const TextStyle(
                         color: Colors.white70,
                         fontSize: 12,
@@ -654,8 +726,8 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
 
   // ── Jadwal Kerja Dokter ─────────────────────────────────────────────────────
   Widget _buildWorkScheduleCard(ColorScheme scheme, DoctorProfile profile) {
-    final scheduleToday =
-        profile.practiceSchedule['Senin - Jumat'] ?? '09:00 - 15:00';
+    final scheduleToday = (profile.practiceSchedule['Senin - Jumat'] ?? '')
+        .trim();
     final filled = _queueFilled;
     final quota = _dailyQuota > 0 ? _dailyQuota : 12;
 
@@ -680,7 +752,9 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '$scheduleToday WIB',
+                      scheduleToday.isEmpty
+                          ? 'Jadwal belum diatur'
+                          : '$scheduleToday WIB',
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
@@ -716,7 +790,9 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  profile.hospital,
+                  profile.hospital.trim().isEmpty
+                      ? 'Rumah sakit belum diisi'
+                      : profile.hospital,
                   style: const TextStyle(fontSize: 13, color: Colors.black87),
                 ),
               ),
@@ -803,6 +879,11 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
               ],
             ),
             const Divider(),
+            if (profile.practiceSchedule.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Text('Jadwal praktik belum diatur.'),
+              ),
             ...profile.practiceSchedule.entries.map(
               (e) => Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
