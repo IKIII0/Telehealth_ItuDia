@@ -725,9 +725,30 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
   }
 
   // ── Jadwal Kerja Dokter ─────────────────────────────────────────────────────
+
+  /// Kunci jadwal yang berlaku untuk hari ini.
+  String _todayScheduleKey() {
+    final weekday = DateTime.now().weekday;
+    if (weekday <= 5) return 'Senin - Jumat';
+    if (weekday == 6) return 'Sabtu';
+    return 'Minggu';
+  }
+
+  /// Label jadwal praktik hari ini ("HH:MM - HH:MM", "Libur hari ini",
+  /// atau kosong bila belum diatur).
+  String _todayScheduleLabel(DoctorProfile profile) {
+    final raw = (profile.practiceSchedule[_todayScheduleKey()] ?? '').trim();
+    if (raw.isEmpty) return '';
+    final lower = raw.toLowerCase();
+    if (lower.contains('libur') || lower.contains('on call')) {
+      return 'Libur hari ini';
+    }
+    return raw;
+  }
+
   Widget _buildWorkScheduleCard(ColorScheme scheme, DoctorProfile profile) {
-    final scheduleToday = (profile.practiceSchedule['Senin - Jumat'] ?? '')
-        .trim();
+    final scheduleToday = _todayScheduleLabel(profile);
+    final isOff = scheduleToday.contains('Libur');
     final filled = _queueFilled;
     final quota = _dailyQuota > 0 ? _dailyQuota : 12;
 
@@ -754,7 +775,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                     Text(
                       scheduleToday.isEmpty
                           ? 'Jadwal belum diatur'
-                          : '$scheduleToday WIB',
+                          : (isOff ? scheduleToday : '$scheduleToday WIB'),
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,

@@ -313,15 +313,18 @@ class DoctorProfileRepository {
   }
 
   /// Simpan jadwal praktik saja.
+  ///
+  /// Memakai `upsert` agar jadwal tetap tersimpan walau baris profil dokter
+  /// belum pernah dibuat (mis. dokter baru pertama kali mengatur jadwal).
   Future<void> saveSchedule(Map<String, String> practiceSchedule) async {
     final db = _db;
     final uid = _uid;
     if (db == null || uid == null) return;
 
-    await db
-        .from('doctor_profiles')
-        .update({'practice_schedule': practiceSchedule})
-        .eq('user_id', uid);
+    await db.from('doctor_profiles').upsert({
+      'user_id': uid,
+      'practice_schedule': practiceSchedule,
+    }, onConflict: 'user_id');
   }
 
   /// Simpan preferensi praktik (status menerima pasien, notifikasi, kuota).
@@ -336,15 +339,13 @@ class DoctorProfileRepository {
     final uid = _uid;
     if (db == null || uid == null) return;
 
-    await db
-        .from('doctor_profiles')
-        .update({
-          'accepting_consultations': acceptingConsultations,
-          'notify_new_request': notifyNewRequest,
-          'notify_chat_message': notifyChatMessage,
-          'auto_summarize': autoSummarize,
-          'daily_quota': dailyQuota,
-        })
-        .eq('user_id', uid);
+    await db.from('doctor_profiles').upsert({
+      'user_id': uid,
+      'accepting_consultations': acceptingConsultations,
+      'notify_new_request': notifyNewRequest,
+      'notify_chat_message': notifyChatMessage,
+      'auto_summarize': autoSummarize,
+      'daily_quota': dailyQuota,
+    }, onConflict: 'user_id');
   }
 }
