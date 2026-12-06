@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/supabase/supabase_config.dart';
@@ -34,6 +37,94 @@ class DoctorProfileRepository {
   bool get isRemote => _db != null;
 
   String? get _uid => AuthRepository.instance.currentUser?.id;
+
+  // ── Foto profil (Supabase Storage: bucket `doctor-avatars`) ────────────────
+  static const _avatarBucket = 'doctor-avatars';
+  static const maxAvatarBytes = 5 * 1024 * 1024;
+
+  final _avatarChanges = StreamController<(String, Uint8List)>.broadcast();
+
+  /// Perubahan foto milik [userId] (dipakai avatar dokter & pasien).
+  Stream<Uint8List> watchAvatarChanges(String userId) => _avatarChanges.stream
+      .where((change) => change.$1 == userId)
+      .map((change) => change.$2);
+
+  /// Peta `doctors.id` (direktori) → Firebase UID dokter.
+  ///
+  /// Dipakai halaman pasien (direktori, detail, checkout) untuk memuat foto
+  /// profil dokter lewat [loadAvatarFor].
+  Future<Map<String, String>> directoryUserIds(
+    Iterable<String> directoryIds,
+  ) async {
+    final db = _db;
+    if (db == null) return const {};
+    final ids = directoryIds.where((id) => id.isNotEmpty).toSet().toList();
+    if (ids.isEmpty) return const {};
+
+    final data = await db
+        .from('doctor_profiles')
+        .select('user_id, directory_doctor_id')
+        .inFilter('directory_doctor_id', ids);
+    final map = <String, String>{};
+    for (final row in data) {
+      final directoryId = row['directory_doctor_id']?.toString() ?? '';
+      final userId = row['user_id']?.toString() ?? '';
+      if (directoryId.isNotEmpty && userId.isNotEmpty) {
+        map[directoryId] = userId;
+      }
+    }
+    return map;
+  }
+
+  /// Unduh foto profil dokter. `null` bila belum ada / tidak tersedia.
+  Future<Uint8List?> loadAvatarFor(String userId) async {
+    final db = _db;
+    if (db == null || userId.isEmpty) return null;
+    try {
+      return await db.storage.from(_avatarBucket).download('$userId/avatar');
+    } on StorageException catch (error) {
+      if (error.statusCode == '404') return null;
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Simpan foto profil dokter yang sedang login.
+  Future<void> saveAvatar(Uint8List bytes) async {
+    final db = _db;
+    final uid = _uid;
+    if (db == null || uid == null) {
+      throw StateError('Masuk kembali untuk menyimpan foto profil.');
+    }
+    if (bytes.length > maxAvatarBytes) {
+      throw const FormatException('Ukuran foto maksimal 5 MB.');
+    }
+    await db.storage
+        .from(_avatarBucket)
+        .uploadBinary(
+          '$uid/avatar',
+          bytes,
+          fileOptions: FileOptions(
+            upsert: true,
+            contentType: _avatarContentType(bytes),
+          ),
+        );
+    _avatarChanges.add((uid, bytes));
+  }
+
+  static String _avatarContentType(Uint8List bytes) {
+    bool startsWith(List<int> signature) =>
+        bytes.length >= signature.length &&
+        Iterable<int>.generate(
+          signature.length,
+        ).every((index) => bytes[index] == signature[index]);
+    if (startsWith(const [0xff, 0xd8, 0xff])) return 'image/jpeg';
+    if (startsWith(const [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
+      return 'image/png';
+    }
+    throw const FormatException('Pilih foto JPG atau PNG.');
+  }
 
   static Map<String, String> _scheduleFrom(Object? raw) {
     if (raw is! Map) return const {};
