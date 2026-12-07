@@ -7,6 +7,7 @@ import 'package:Telehealth/core/widgets/doctor_avatar_image.dart';
 import 'package:Telehealth/core/widgets/app_icon.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
 import 'package:Telehealth/core/widgets/doctor_nav_bar.dart';
+import 'package:Telehealth/core/widgets/doctor_notification_bell.dart';
 import 'package:Telehealth/data/models/consultation_session.dart';
 import 'package:Telehealth/data/models/doctor_profile.dart';
 import 'package:Telehealth/data/repositories/auth_repository.dart';
@@ -422,13 +423,8 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
               ),
             ),
           ),
-          IconButton(
-            tooltip: 'Notifikasi',
-            icon: const Icon(Icons.notifications_outlined),
-            onPressed: () => showAppSnack(
-              context,
-              '${pendingRequests.length} permintaan konsultasi baru',
-            ),
+          DoctorNotificationBell(
+            onTap: () => context.pushNamed(AppRoutes.doctorNotificationsName),
           ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
