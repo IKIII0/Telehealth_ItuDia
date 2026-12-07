@@ -160,6 +160,8 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
 
   Future<void> _loadDashboard() async {
     try {
+      // Tutup sesi yang melewati batas waktu & kirim pengingat sebelum memuat.
+      await _repo.runSessionMaintenance();
       final data = await _repo.getDashboardData();
       String? profileName;
       DoctorProfile? accountProfile;
