@@ -1552,20 +1552,42 @@ class _DashboardPageState extends State<DashboardPage> {
                         ),
                       ),
                       const SizedBox(height: 2),
-                      Row(
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 4,
                         children: [
                           const Icon(Icons.star, color: Colors.amber, size: 14),
-                          const SizedBox(width: 2),
                           Text(
                             '${doc.rating}',
                             style: const TextStyle(fontSize: 12),
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 4),
                           Text(
                             '• ${doc.experience} thn',
                             style: TextStyle(
                               fontSize: 11,
                               color: Colors.grey.shade500,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              color: doc.available
+                                  ? Colors.green
+                                  : Colors.orange,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          Text(
+                            doc.available ? 'Aktif' : 'Istirahat',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: doc.available
+                                  ? Colors.green.shade700
+                                  : Colors.orange.shade800,
                             ),
                           ),
                         ],

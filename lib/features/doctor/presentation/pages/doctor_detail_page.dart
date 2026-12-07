@@ -263,12 +263,10 @@ class _DoctorDetailContentState extends State<_DoctorDetailContent> {
                           ],
                           _HeaderChip(
                             icon: Icons.circle,
-                            label: doctor.available
-                                ? 'Tersedia hari ini'
-                                : 'Belum tersedia',
+                            label: doctor.available ? 'Aktif' : 'Istirahat',
                             iconColor: doctor.available
                                 ? Colors.greenAccent
-                                : Colors.white54,
+                                : Colors.orangeAccent,
                           ),
                         ],
                       ),

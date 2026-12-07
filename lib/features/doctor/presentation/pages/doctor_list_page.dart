@@ -347,7 +347,7 @@ class _DoctorCard extends StatelessWidget {
                       width: 13,
                       height: 13,
                       decoration: BoxDecoration(
-                        color: isAvailable ? Colors.green : Colors.grey,
+                        color: isAvailable ? Colors.green : Colors.orange,
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.white, width: 2),
                       ),
@@ -393,7 +393,7 @@ class _DoctorCard extends StatelessWidget {
                             ),
                           ),
                           child: Text(
-                            isAvailable ? 'Tersedia' : 'Sibuk',
+                            isAvailable ? 'Aktif' : 'Istirahat',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
