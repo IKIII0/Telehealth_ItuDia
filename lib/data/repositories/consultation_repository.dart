@@ -709,6 +709,108 @@ class ConsultationRepository {
     return null;
   }
 
+  /// Ambil baris `doctor_profiles` (user_id + jadwal praktik) untuk dokter
+  /// direktori. Menangani dokter baru dengan id `acc_<firebase_uid>`.
+  Future<Map<String, dynamic>?> _doctorProfileRow(
+    SupabaseClient db,
+    String doctorDirectoryId,
+  ) async {
+    final row = await db
+        .from('doctor_profiles')
+        .select('user_id, practice_schedule')
+        .eq('directory_doctor_id', doctorDirectoryId)
+        .maybeSingle();
+    if (row != null) return row;
+
+    if (doctorDirectoryId.startsWith('acc_')) {
+      final uidFromDirectory = doctorDirectoryId.substring(4);
+      return db
+          .from('doctor_profiles')
+          .select('user_id, practice_schedule')
+          .eq('user_id', uidFromDirectory)
+          .maybeSingle();
+    }
+    return null;
+  }
+
+  /// Validasi apakah waktu sekarang berada dalam jam praktik dokter.
+  ///
+  /// Melempar [StateError] berisi pesan ramah bila di luar jam praktik.
+  /// Jadwal kosong / belum diatur tidak menghalangi konsultasi.
+  Future<void> ensureDoctorAvailableNow(String doctorDirectoryId) async {
+    final db = _db;
+    if (db == null) return;
+    final row = await _doctorProfileRow(db, doctorDirectoryId);
+    if (row == null) return;
+    _ensureWithinPracticeHours(row['practice_schedule']);
+  }
+
+  void _ensureWithinPracticeHours(Object? rawSchedule) {
+    final schedule = _scheduleFromJson(rawSchedule);
+    if (schedule.isEmpty) return;
+
+    final now = DateTime.now();
+    final key = _scheduleKeyFor(now.weekday);
+    final value = (schedule[key] ?? '').trim();
+    if (value.isEmpty) return;
+
+    final lower = value.toLowerCase();
+    if (lower.contains('libur') || lower.contains('on call')) {
+      throw StateError(
+        'Dokter tidak menerima konsultasi pada hari ini ($key). '
+        'Silakan ajukan konsultasi sesuai jadwal praktik dokter.',
+      );
+    }
+
+    final range = _parseTimeRange(value);
+    if (range == null) return;
+
+    final minutes = now.hour * 60 + now.minute;
+    if (minutes < range[0] || minutes > range[1]) {
+      throw StateError(
+        'Saat ini di luar jam praktik dokter. Jadwal $key: '
+        '${_formatMinutes(range[0])}–${_formatMinutes(range[1])} WIB. '
+        'Silakan ajukan konsultasi pada jam tersebut.',
+      );
+    }
+  }
+
+  static Map<String, String> _scheduleFromJson(Object? raw) {
+    if (raw is! Map) return const {};
+    return raw.map((key, value) => MapEntry(key.toString(), value.toString()));
+  }
+
+  static String _scheduleKeyFor(int weekday) {
+    if (weekday <= 5) return 'Senin - Jumat';
+    if (weekday == 6) return 'Sabtu';
+    return 'Minggu';
+  }
+
+  static List<int>? _parseTimeRange(String value) {
+    final matches = RegExp(r'(\d{1,2})[:.](\d{2})').allMatches(value).toList();
+    if (matches.length < 2) return null;
+    final startHour = int.tryParse(matches[0].group(1)!);
+    final startMinute = int.tryParse(matches[0].group(2)!);
+    final endHour = int.tryParse(matches[1].group(1)!);
+    final endMinute = int.tryParse(matches[1].group(2)!);
+    if (startHour == null ||
+        startMinute == null ||
+        endHour == null ||
+        endMinute == null) {
+      return null;
+    }
+    final start = startHour * 60 + startMinute;
+    final end = endHour * 60 + endMinute;
+    if (start < 0 || start >= 1440 || end <= start || end > 1440) return null;
+    return [start, end];
+  }
+
+  static String _formatMinutes(int minutes) {
+    final hour = (minutes ~/ 60).toString().padLeft(2, '0');
+    final minute = (minutes % 60).toString().padLeft(2, '0');
+    return '$hour:$minute';
+  }
+
   /// Buat permintaan konsultasi baru dari sisi pasien.
   ///
   /// Mengembalikan `null` bila aplikasi belum terhubung ke Supabase atau dokter
@@ -734,35 +836,12 @@ class ConsultationRepository {
       );
     }
 
-    final doctorRow = await db
-        .from('doctor_profiles')
-        .select('user_id')
-        .eq('directory_doctor_id', doctorDirectoryId)
-        .maybeSingle();
-    if (doctorRow == null) {
-      // Dokter hasil pendaftaran belum punya directory_doctor_id; id direktori
-      // mereka berbentuk `acc_<firebase_uid>` (lihat 05_doctor_directory_sync).
-      if (doctorDirectoryId.startsWith('acc_')) {
-        final uidFromDirectory = doctorDirectoryId.substring(4);
-        final fallback = await db
-            .from('doctor_profiles')
-            .select('user_id')
-            .eq('user_id', uidFromDirectory)
-            .maybeSingle();
-        if (fallback == null) return null;
-        return _createRequestFor(
-          db: db,
-          uid: uid,
-          doctorUid: fallback['user_id'].toString(),
-          patientName: patientName,
-          patientRelation: patientRelation,
-          complaint: complaint,
-          consultationType: consultationType,
-          fee: fee,
-        );
-      }
-      return null;
-    }
+    final doctorRow = await _doctorProfileRow(db, doctorDirectoryId);
+    if (doctorRow == null) return null;
+
+    // Tolak konsultasi di luar jam praktik yang diatur dokter.
+    _ensureWithinPracticeHours(doctorRow['practice_schedule']);
+
     final doctorUid = doctorRow['user_id'].toString();
     return _createRequestFor(
       db: db,
