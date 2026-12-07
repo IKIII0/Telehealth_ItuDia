@@ -13,6 +13,7 @@ import 'package:Telehealth/data/models/doctor_profile.dart';
 import 'package:Telehealth/data/repositories/auth_repository.dart';
 import 'package:Telehealth/data/repositories/consultation_repository.dart';
 import 'package:Telehealth/data/repositories/doctor_profile_repository.dart';
+import 'package:Telehealth/data/repositories/review_repository.dart';
 
 /// Model dummy permintaan konsultasi dari pasien.
 class _ConsultationRequest {
@@ -111,6 +112,13 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
   /// Profil dokter dari database (spesialisasi, RS, jadwal praktik).
   DoctorProfile? _accountProfile;
 
+  /// Rata-rata rating & jumlah ulasan nyata dari pasien.
+  double? _ratingAverage;
+  int _ratingCount = 0;
+
+  String get _ratingText =>
+      _ratingAverage == null ? '—' : _ratingAverage!.toStringAsFixed(1);
+
   @override
   void initState() {
     super.initState();
@@ -135,6 +143,8 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
       final data = await _repo.getDashboardData();
       String? profileName;
       DoctorProfile? accountProfile;
+      double? ratingAverage;
+      var ratingCount = 0;
       try {
         final account = await DoctorProfileRepository.instance.loadAccount();
         profileName = (account?.name.trim().isEmpty ?? true)
@@ -152,6 +162,24 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
             phone: account.phone,
             verified: account.verified,
           );
+          final uid = AuthRepository.instance.currentUser?.id ?? '';
+          final directoryId = account.directoryDoctorId.isNotEmpty
+              ? account.directoryDoctorId
+              : (uid.isNotEmpty ? 'acc_$uid' : '');
+          if (directoryId.isNotEmpty) {
+            try {
+              final reviews = await ReviewRepository.instance.fetchForDoctor(
+                directoryId,
+              );
+              if (reviews.isNotEmpty) {
+                final total = reviews.fold<int>(0, (s, r) => s + r.rating);
+                ratingAverage = total / reviews.length;
+                ratingCount = reviews.length;
+              }
+            } catch (_) {
+              // Rating opsional; dashboard tetap tampil tanpa nilai.
+            }
+          }
         }
       } catch (_) {
         // Nama & profil dari sesi lokal tetap dipakai bila gagal.
@@ -163,6 +191,8 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
         _dailyQuota = data.dailyQuota;
         _profileName = profileName;
         _accountProfile = accountProfile;
+        _ratingAverage = ratingAverage;
+        _ratingCount = ratingCount;
         _requests = data.isRemote
             ? data.requests.map(_requestFromSession).toList()
             : _demoRequests();
@@ -588,7 +618,11 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
               _buildStatDivider(),
               _buildStatCol('Selesai', '$_completedTotal', iconFile: 'finish'),
               _buildStatDivider(),
-              _buildStatCol('Rating', '4.9', iconFile: 'rating'),
+              _buildStatCol(
+                _ratingCount > 0 ? 'Rating ($_ratingCount)' : 'Rating',
+                _ratingText,
+                iconFile: 'rating',
+              ),
             ],
           ),
         ],
