@@ -709,6 +709,21 @@ class ConsultationRepository {
     return null;
   }
 
+  /// Jalankan pemeliharaan sesi: kirim pengingat sesi ≥4 jam dan tutup
+  /// otomatis sesi `ongoing` yang sudah ≥5 jam.
+  ///
+  /// Fungsi database juga dijadwalkan lewat pg_cron; pemanggilan dari aplikasi
+  /// bersifat best-effort agar sesi langsung tertutup saat layar dibuka.
+  Future<void> runSessionMaintenance() async {
+    final db = _db;
+    if (db == null) return;
+    try {
+      await db.rpc<dynamic>('process_consultation_timeouts');
+    } catch (error) {
+      debugPrint('[ConsultationRepository] maintenance sesi gagal: $error');
+    }
+  }
+
   /// Ambil baris `doctor_profiles` (user_id + jadwal praktik) untuk dokter
   /// direktori. Menangani dokter baru dengan id `acc_<firebase_uid>`.
   Future<Map<String, dynamic>?> _doctorProfileRow(
