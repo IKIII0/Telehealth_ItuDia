@@ -57,7 +57,15 @@ class DoctorNotificationRepository extends ChangeNotifier {
             final chat = (row['category'] ?? '').toString() == 'chat';
             try {
               if (await prefs.permission()) {
-                await prefs.show(chat: chat);
+                await prefs.show(
+                  chat: chat,
+                  title: (row['title'] ?? '').toString().isEmpty
+                      ? null
+                      : row['title'].toString(),
+                  message: (row['message'] ?? '').toString().isEmpty
+                      ? null
+                      : row['message'].toString(),
+                );
               }
             } catch (_) {
               // Notifikasi HP opsional; kotak masuk in-app tetap tersedia.
@@ -194,6 +202,8 @@ class DoctorNotificationRepository extends ChangeNotifier {
         return NotificationCategory.consultation;
       case 'chat':
         return NotificationCategory.chat;
+      case 'session':
+        return NotificationCategory.consultation;
       case 'prescription':
         return NotificationCategory.medication;
       default:

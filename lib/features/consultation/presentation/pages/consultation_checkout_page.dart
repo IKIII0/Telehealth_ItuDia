@@ -119,6 +119,20 @@ class _ConsultationCheckoutPageState extends State<ConsultationCheckoutPage> {
   Future<void> _payAndStart() async {
     final doctor = _doctor;
     if (doctor == null) return;
+
+    final repo = ConsultationRepository.instance;
+
+    // Tolak lebih awal bila pasien memesan di luar jam praktik dokter.
+    if (repo.isRemote) {
+      try {
+        await repo.ensureDoctorAvailableNow(doctor.id);
+      } on StateError catch (error) {
+        if (!mounted) return;
+        showAppSnack(context, error.message, success: false);
+        return;
+      }
+    }
+
     setState(() => _paying = true);
     try {
       // Simulasi proses pembayaran.
@@ -127,7 +141,6 @@ class _ConsultationCheckoutPageState extends State<ConsultationCheckoutPage> {
 
       // Bila Supabase aktif, buat permintaan konsultasi sungguhan agar muncul
       // di dashboard dokter. Tanpa itu, aplikasi memakai alur simulasi chat.
-      final repo = ConsultationRepository.instance;
       if (repo.isRemote) {
         final complaint = _complaintCtrl.text.trim();
         if (complaint.isEmpty) {

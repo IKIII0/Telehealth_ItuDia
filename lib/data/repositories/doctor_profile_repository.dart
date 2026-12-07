@@ -347,5 +347,57 @@ class DoctorProfileRepository {
       'auto_summarize': autoSummarize,
       'daily_quota': dailyQuota,
     }, onConflict: 'user_id');
+
+    // Sinkronkan status ke direktori agar pasien melihat Aktif/Istirahat.
+    await _syncDirectoryAvailability(uid, acceptingConsultations);
+  }
+
+  /// Perbarui status praktik dokter (Aktif / Istirahat).
+  ///
+  /// Disimpan di `doctor_profiles.accepting_consultations` sekaligus
+  /// `doctors.available` agar terlihat oleh pasien di daftar & detail dokter.
+  Future<void> setAvailability(bool active) async {
+    final db = _db;
+    final uid = _uid;
+    if (db == null || uid == null) return;
+
+    await db.from('doctor_profiles').upsert({
+      'user_id': uid,
+      'accepting_consultations': active,
+    }, onConflict: 'user_id');
+
+    await _syncDirectoryAvailability(uid, active);
+  }
+
+  /// ID direktori `doctors.id` efektif untuk akun dokter ([uid]).
+  Future<String> _effectiveDirectoryId(String uid) async {
+    final db = _db;
+    if (db == null) return 'acc_$uid';
+    try {
+      final row = await db
+          .from('doctor_profiles')
+          .select('directory_doctor_id')
+          .eq('user_id', uid)
+          .maybeSingle();
+      final id = (row?['directory_doctor_id'] ?? '').toString().trim();
+      if (id.isNotEmpty) return id;
+    } catch (_) {
+      // Jatuh ke konvensi id akun dokter.
+    }
+    return 'acc_$uid';
+  }
+
+  Future<void> _syncDirectoryAvailability(String uid, bool active) async {
+    final db = _db;
+    if (db == null) return;
+    try {
+      final directoryId = await _effectiveDirectoryId(uid);
+      await db
+          .from('doctors')
+          .update({'available': active})
+          .eq('id', directoryId);
+    } catch (_) {
+      // Status tetap tersimpan di doctor_profiles bila direktori belum ada.
+    }
   }
 }

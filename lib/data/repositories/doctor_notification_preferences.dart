@@ -58,20 +58,25 @@ class DoctorNotificationPreferences {
     return (await ios.checkPermissions())?.isAlertEnabled == true;
   }
 
-  Future<void> show({required bool chat}) => _plugin.show(
-    id: chat ? 7201 : 7200,
-    title: chat ? 'Pesan baru dari pasien' : 'Permintaan konsultasi baru',
-    body: chat
-        ? 'Buka Telehealth untuk membaca pesan pasien.'
-        : 'Ada pasien yang menunggu konfirmasi konsultasi Anda.',
-    notificationDetails: const NotificationDetails(
-      android: AndroidNotificationDetails(
-        'doctor_updates',
-        'Pembaruan dokter',
-        importance: Importance.high,
-        priority: Priority.high,
-      ),
-      iOS: DarwinNotificationDetails(),
-    ),
-  );
+  Future<void> show({required bool chat, String? title, String? message}) =>
+      _plugin.show(
+        id: chat ? 7201 : 7200,
+        title:
+            title ??
+            (chat ? 'Pesan baru dari pasien' : 'Permintaan konsultasi baru'),
+        body:
+            message ??
+            (chat
+                ? 'Buka Telehealth untuk membaca pesan pasien.'
+                : 'Ada pasien yang menunggu konfirmasi konsultasi Anda.'),
+        notificationDetails: const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'doctor_updates',
+            'Pembaruan dokter',
+            importance: Importance.high,
+            priority: Priority.high,
+          ),
+          iOS: DarwinNotificationDetails(),
+        ),
+      );
 }

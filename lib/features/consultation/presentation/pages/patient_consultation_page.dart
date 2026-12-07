@@ -36,6 +36,7 @@ class _PatientConsultationListPageState
       _error = null;
     });
     try {
+      await ConsultationRepository.instance.runSessionMaintenance();
       final sessions = await ConsultationRepository.instance.getMySessions();
       if (!mounted) return;
       setState(() {

@@ -132,6 +132,26 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
     _loadDashboard();
   }
 
+  /// Ubah status praktik (Aktif / Istirahat) dan simpan ke database agar
+  /// terlihat oleh pasien.
+  Future<void> _toggleAvailability() async {
+    final next = !_isOnline;
+    setState(() => _isOnline = next);
+    showAppSnack(
+      context,
+      next
+          ? 'Status Anda sekarang: Aktif. Pasien dapat melihat Anda siap melayani.'
+          : 'Status Anda sekarang: Istirahat. Pasien melihat Anda sedang beristirahat.',
+    );
+    try {
+      await DoctorProfileRepository.instance.setAvailability(next);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isOnline = !next);
+      showAppSnack(context, 'Gagal memperbarui status praktik', success: false);
+    }
+  }
+
   @override
   void dispose() {
     AuthRepository.instance.removeListener(_onAuthChanged);
@@ -140,17 +160,21 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
 
   Future<void> _loadDashboard() async {
     try {
+      // Tutup sesi yang melewati batas waktu & kirim pengingat sebelum memuat.
+      await _repo.runSessionMaintenance();
       final data = await _repo.getDashboardData();
       String? profileName;
       DoctorProfile? accountProfile;
       double? ratingAverage;
       var ratingCount = 0;
+      bool? acceptingConsultations;
       try {
         final account = await DoctorProfileRepository.instance.loadAccount();
         profileName = (account?.name.trim().isEmpty ?? true)
             ? null
             : account!.name.trim();
         if (account != null) {
+          acceptingConsultations = account.settings.acceptingConsultations;
           accountProfile = DoctorProfile(
             doctorId: account.directoryDoctorId,
             specialization: account.specialization,
@@ -193,6 +217,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
         _accountProfile = accountProfile;
         _ratingAverage = ratingAverage;
         _ratingCount = ratingCount;
+        _isOnline = acceptingConsultations ?? _isOnline;
         _requests = data.isRemote
             ? data.requests.map(_requestFromSession).toList()
             : _demoRequests();
@@ -419,13 +444,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
               borderRadius: BorderRadius.circular(20),
             ),
             child: InkWell(
-              onTap: () {
-                setState(() => _isOnline = !_isOnline);
-                showAppSnack(
-                  context,
-                  _isOnline ? 'Status: Aktif' : 'Status: Istirahat',
-                );
-              },
+              onTap: _toggleAvailability,
               borderRadius: BorderRadius.circular(20),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -820,13 +839,15 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.green.withValues(alpha: 0.12),
+                  color: (_isOnline ? Colors.green : Colors.orange).withValues(
+                    alpha: 0.12,
+                  ),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Text(
-                  'Bertugas',
+                child: Text(
+                  _isOnline ? 'Bertugas' : 'Istirahat',
                   style: TextStyle(
-                    color: Colors.green,
+                    color: _isOnline ? Colors.green : Colors.orange.shade800,
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
                   ),
