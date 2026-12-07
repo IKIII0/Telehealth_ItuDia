@@ -38,6 +38,7 @@ import 'package:Telehealth/features/hospital_admin/presentation/pages/admin_pati
 import 'package:Telehealth/features/hospital_admin/presentation/widgets/admin_shell_scaffold.dart';
 import 'package:Telehealth/features/medication/presentation/pages/medication_reminder_page.dart';
 import 'package:Telehealth/features/notification/presentation/pages/notification_page.dart';
+import 'package:Telehealth/features/notification/presentation/pages/doctor_notification_page.dart';
 import 'package:Telehealth/features/profile/presentation/pages/profile_page.dart';
 import 'package:Telehealth/features/symptom_checker/presentation/pages/symptom_checker_page.dart';
 
@@ -259,6 +260,13 @@ class AppRouter {
         builder: (context, state) => ConsultationSessionPage(
           sessionId: state.pathParameters['sessionId']!,
         ),
+      ),
+
+      // ── Dokter: Daftar Notifikasi ─────────────────────────────────────────────
+      GoRoute(
+        name: AppRoutes.doctorNotificationsName,
+        path: AppRoutes.doctorNotificationsPath,
+        builder: (context, state) => const DoctorNotificationPage(),
       ),
 
       // ── Admin Rumah Sakit: Web Dashboard dengan sidebar persisten ────────────

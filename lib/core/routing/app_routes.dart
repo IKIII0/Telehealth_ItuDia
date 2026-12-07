@@ -81,6 +81,9 @@ class AppRoutes {
   static const String doctorProfileName = 'doctorProfile';
   static const String doctorProfilePath = '/doctor/profile';
 
+  static const String doctorNotificationsName = 'doctorNotifications';
+  static const String doctorNotificationsPath = '/doctor/notifications';
+
   static const String doctorConsultationName = 'doctorConsultation';
   static const String doctorConsultationPath =
       '/doctor/consultation/:sessionId';
