@@ -12,8 +12,10 @@ import 'package:Telehealth/core/widgets/doctor_avatar_image.dart';
 import 'package:Telehealth/core/widgets/doctor_nav_bar.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
 import 'package:Telehealth/data/models/doctor_profile.dart';
+import 'package:Telehealth/data/models/doctor_review.dart';
 import 'package:Telehealth/data/repositories/auth_repository.dart';
 import 'package:Telehealth/data/repositories/doctor_profile_repository.dart';
+import 'package:Telehealth/data/repositories/review_repository.dart';
 import 'package:Telehealth/features/profile/presentation/pages/profile_password_page.dart';
 import 'package:Telehealth/features/profile/presentation/pages/profile_photo_crop_page.dart';
 
@@ -42,6 +44,11 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
   late String _bio;
   late Map<String, String> _schedule;
   late bool _verified;
+
+  // ── Ulasan pasien ───────────────────────────────────────────────────────────
+  String _directoryDoctorId = '';
+  List<DoctorReview> _reviews = const [];
+  bool _loadingReviews = true;
 
   // ── Preferensi dokter ───────────────────────────────────────────────────────
   bool _notifNewPatient = true;
@@ -82,6 +89,7 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
         _bio = account.bio;
         _schedule = Map.from(account.practiceSchedule);
         _verified = account.verified;
+        _directoryDoctorId = account.directoryDoctorId;
         _acceptingConsultations = account.settings.acceptingConsultations;
         _notifNewPatient = account.settings.notifyNewRequest;
         _notifChatMessage = account.settings.notifyChatMessage;
@@ -90,6 +98,8 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
 
       // Selaraskan sesi lokal agar layar lain memakai data database.
       final user = AuthRepository.instance.currentUser;
+      _loadReviews();
+
       if (user != null) {
         AuthRepository.instance.updateCurrentUser(
           user.copyWith(
@@ -129,6 +139,36 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
         ? Map.from(profile.practiceSchedule)
         : const {};
     _verified = profile?.verified ?? false;
+    _directoryDoctorId = profile?.doctorId ?? '';
+  }
+
+  /// Muat ulasan pasien untuk dokter ini dari database.
+  Future<void> _loadReviews() async {
+    final uid = AuthRepository.instance.currentUser?.id ?? '';
+    final doctorId = _directoryDoctorId.isNotEmpty
+        ? _directoryDoctorId
+        : (uid.isNotEmpty ? 'acc_$uid' : '');
+    if (doctorId.isEmpty) {
+      if (mounted) setState(() => _loadingReviews = false);
+      return;
+    }
+    try {
+      final reviews = await ReviewRepository.instance.fetchForDoctor(doctorId);
+      if (!mounted) return;
+      setState(() {
+        _reviews = reviews;
+        _loadingReviews = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingReviews = false);
+    }
+  }
+
+  double? get _averageRating {
+    if (_reviews.isEmpty) return null;
+    final total = _reviews.fold<int>(0, (sum, r) => sum + r.rating);
+    return total / _reviews.length;
   }
 
   /// Teks pengganti agar profil yang belum diisi tidak tampak seperti data palsu.
@@ -167,6 +207,8 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
             _buildCredentialsCard(scheme),
             const SizedBox(height: 20),
             _buildPracticeScheduleCard(scheme),
+            const SizedBox(height: 20),
+            _buildReviewsCard(scheme),
             const SizedBox(height: 20),
             _buildPreferenceCard(scheme),
             const SizedBox(height: 20),
@@ -631,6 +673,158 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
         ],
       ),
     );
+  }
+
+  // ── Ulasan Pasien ───────────────────────────────────────────────────────────
+  Widget _buildReviewsCard(ColorScheme scheme) {
+    final avg = _averageRating;
+    return _sectionCard(
+      scheme,
+      title: 'Ulasan Pasien',
+      icon: Icons.star_rounded,
+      trailing: avg == null
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.star_rounded, color: Colors.amber, size: 18),
+                const SizedBox(width: 4),
+                Text(
+                  '${avg.toStringAsFixed(1)} (${_reviews.length})',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+      child: _loadingReviews
+          ? const Padding(
+              padding: EdgeInsets.symmetric(vertical: 18),
+              child: Center(
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            )
+          : (_reviews.isEmpty
+                ? Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 18,
+                    ),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHighest.withValues(
+                        alpha: 0.3,
+                      ),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      'Belum ada ulasan. Ulasan pasien muncul otomatis setelah '
+                      'sesi konsultasi selesai dan dinilai.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.4,
+                        color: Colors.grey.shade700,
+                      ),
+                    ),
+                  )
+                : Column(
+                    children: [
+                      for (final review in _reviews)
+                        _buildReviewItem(scheme, review),
+                    ],
+                  )),
+    );
+  }
+
+  Widget _buildReviewItem(ColorScheme scheme, DoctorReview review) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.3),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 16,
+                backgroundColor: scheme.primary.withValues(alpha: 0.12),
+                child: Text(
+                  review.initials,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.primary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  review.patientName.isEmpty ? 'Pasien' : review.patientName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                _formatReviewDate(review.createdAt),
+                style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: List.generate(
+              5,
+              (i) => Icon(
+                i < review.rating
+                    ? Icons.star_rounded
+                    : Icons.star_outline_rounded,
+                color: Colors.amber,
+                size: 15,
+              ),
+            ),
+          ),
+          if (review.comment.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              review.comment,
+              style: const TextStyle(fontSize: 13, height: 1.4),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  String _formatReviewDate(DateTime date) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
+    ];
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
   }
 
   // ── Preferensi Dokter ───────────────────────────────────────────────────────
