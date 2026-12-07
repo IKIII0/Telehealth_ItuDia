@@ -31,6 +31,43 @@ class ReviewRepository {
     return rows.map(_fromRow).toList();
   }
 
+  /// `true` bila sesi ini sudah pernah diberi ulasan oleh pasien.
+  Future<bool> hasReviewedSession(String sessionId) async {
+    final db = _db;
+    if (db == null) return false;
+    try {
+      final row = await db
+          .from('doctor_reviews')
+          .select('id')
+          .eq('session_id', sessionId)
+          .maybeSingle();
+      return row != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// ID direktori `doctors.id` dari Firebase UID dokter.
+  ///
+  /// Memakai kolom `doctor_profiles.directory_doctor_id`; bila kosong, ikuti
+  /// konvensi trigger direktori (`acc_<user_id>`).
+  Future<String> directoryDoctorIdForUser(String doctorUserId) async {
+    final db = _db;
+    if (db == null || doctorUserId.isEmpty) return '';
+    try {
+      final row = await db
+          .from('doctor_profiles')
+          .select('directory_doctor_id')
+          .eq('user_id', doctorUserId)
+          .maybeSingle();
+      final id = (row?['directory_doctor_id'] ?? '').toString().trim();
+      if (id.isNotEmpty) return id;
+    } catch (_) {
+      // Lanjut memakai konvensi id akun dokter.
+    }
+    return 'acc_$doctorUserId';
+  }
+
   Future<Set<String>> _reviewedSessionIds() async {
     final db = _db;
     final uid = _uid;
