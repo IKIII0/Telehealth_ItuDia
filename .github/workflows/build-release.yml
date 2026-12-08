@@ -29,7 +29,9 @@ jobs:
           fi
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             version=$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml)
-            if [[ "$GITHUB_REF_NAME" != "v${version%%+*}" ]]; then
+            expected_tag="v${version%%+*}"
+            if [[ "$GITHUB_REF_NAME" != "$expected_tag" ]]; then
+              printf 'Pushed tag: %s\npubspec.yaml version: %s\nExpected tag: %s\n' "$GITHUB_REF_NAME" "$version" "$expected_tag"
               echo '::error::The tag must match version in pubspec.yaml (without the +build number).'
               exit 1
             fi
