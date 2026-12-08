@@ -1,0 +1,164 @@
+name: Build and Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build signed APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check Flutter version and release tag
+        env:
+          FLUTTER_VERSION: ${{ vars.FLUTTER_VERSION }}
+        run: |
+          if [[ -z "$FLUTTER_VERSION" ]]; then
+            echo '::error::Set the FLUTTER_VERSION repository variable to the stable Flutter version used for the local release build.'
+            exit 1
+          fi
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version=$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml)
+            if [[ "$GITHUB_REF_NAME" != "v${version%%+*}" ]]; then
+              echo '::error::The tag must match version in pubspec.yaml (without the +build number).'
+              exit 1
+            fi
+          fi
+
+      - name: Prepare Android release configuration
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+        run: |
+          umask 077
+          python3 - <<'PY'
+          import base64
+          import json
+          import os
+          from pathlib import Path
+          from urllib.parse import urlparse
+
+          names = (
+              'GOOGLE_SERVICES_JSON_BASE64', 'KEYSTORE_BASE64', 'STORE_PASSWORD',
+              'KEY_PASSWORD', 'KEY_ALIAS', 'SUPABASE_URL', 'SUPABASE_ANON_KEY',
+          )
+          missing = [name for name in names if not os.environ.get(name, '').strip()]
+          if missing:
+              raise SystemExit('Missing Actions secrets or variables: ' + ', '.join(missing))
+
+          def decode(name):
+              try:
+                  return base64.b64decode(''.join(os.environ[name].split()), validate=True)
+              except ValueError:
+                  raise SystemExit(f'{name} must contain valid Base64.') from None
+
+          def property_value(name):
+              value = os.environ[name]
+              if '\r' in value or '\n' in value:
+                  raise SystemExit(f'{name} must be a single line.')
+              return value.replace('\\', '\\\\').replace('\t', '\\t').replace(' ', '\\ ')
+
+          url = os.environ['SUPABASE_URL'].strip()
+          if urlparse(url).scheme != 'https' or not urlparse(url).hostname or any(c.isspace() for c in url):
+              raise SystemExit('SUPABASE_URL must be the HTTPS project URL.')
+
+          key = os.environ['SUPABASE_ANON_KEY'].strip()
+          if not key.startswith('sb_publishable_'):
+              try:
+                  payload = key.split('.')[1]
+                  claims = json.loads(base64.urlsafe_b64decode(payload + '=' * (-len(payload) % 4)))
+                  is_anon = isinstance(claims, dict) and claims.get('role') == 'anon'
+              except (IndexError, ValueError):
+                  is_anon = False
+              if not is_anon:
+                  raise SystemExit('Use a Supabase publishable/anon key, never a secret or service_role key.')
+          if any(c.isspace() for c in key):
+              raise SystemExit('SUPABASE_ANON_KEY must be a single value.')
+
+          Path('.env').write_text(f'SUPABASE_URL={url}\nSUPABASE_ANON_KEY={key}\n', encoding='utf-8')
+          Path('android/app/google-services.json').write_bytes(decode('GOOGLE_SERVICES_JSON_BASE64'))
+          Path('android/app/upload-keystore.jks').write_bytes(decode('KEYSTORE_BASE64'))
+          Path('android/key.properties').write_text(
+              f'storePassword={property_value("STORE_PASSWORD")}\n'
+              f'keyPassword={property_value("KEY_PASSWORD")}\n'
+              f'keyAlias={property_value("KEY_ALIAS")}\n'
+              'storeFile=upload-keystore.jks\n',
+              encoding='utf-8',
+          )
+          PY
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ vars.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: |
+          set +o pipefail
+          yes | sdkmanager --licenses > /dev/null
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Verify APK signature
+        run: |
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          if [[ -z "$apksigner" ]]; then
+            echo '::error::apksigner was not found in Android SDK Build Tools.'
+            exit 1
+          fi
+          "$apksigner" verify --print-certs build/app/outputs/flutter-apk/app-release.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: telehealth-android
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: telehealth-android
+          path: dist
+
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/app-release.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "Telehealth $GITHUB_REF_NAME" \
+            --generate-notes
