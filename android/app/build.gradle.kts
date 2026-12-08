@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -6,6 +7,32 @@ plugins {
     id("com.google.gms.google-services")
     id("kotlin-android")
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+val releasePropertiesFile = rootProject.file("key.properties")
+val releaseProperties = Properties().apply {
+    if (releasePropertiesFile.isFile) {
+        releasePropertiesFile.reader(Charsets.UTF_8).use { load(it) }
+    }
+}
+val releaseSigningKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+val missingReleaseSigningKeys = releaseSigningKeys.filter { releaseProperties.getProperty(it).isNullOrBlank() }
+val releaseStoreFile = releaseProperties.getProperty("storeFile")?.takeIf { it.isNotBlank() }?.let { file(it) }
+
+val checkReleaseSigning = tasks.register("checkReleaseSigning") {
+    doLast {
+        check(releasePropertiesFile.isFile) { "Buat android/key.properties sebelum build release." }
+        check(missingReleaseSigningKeys.isEmpty()) {
+            "Lengkapi android/key.properties: ${missingReleaseSigningKeys.joinToString()}"
+        }
+        check(releaseStoreFile?.isFile == true) {
+            "File keystore tidak ditemukan. Cek storeFile di android/key.properties (relatif ke android/app)."
+        }
+    }
+}
+
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(checkReleaseSigning)
 }
 
 android {
@@ -30,11 +57,18 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = releaseStoreFile
+            storePassword = releaseProperties.getProperty("storePassword")
+            keyAlias = releaseProperties.getProperty("keyAlias")
+            keyPassword = releaseProperties.getProperty("keyPassword")
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }
