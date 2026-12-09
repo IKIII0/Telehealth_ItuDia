@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -6,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:Telehealth/core/routing/app_routes.dart';
 import 'package:Telehealth/core/widgets/app_dialogs.dart';
 import 'package:Telehealth/core/widgets/async_state.dart';
+import 'package:Telehealth/core/widgets/doctor_avatar_image.dart';
 import 'package:Telehealth/core/widgets/notification_bell.dart';
 import 'package:Telehealth/core/widgets/patient_assistant_shortcut.dart';
 import 'package:Telehealth/core/widgets/patient_nav_bar.dart';
@@ -17,10 +19,12 @@ import 'package:Telehealth/data/models/journal.dart';
 import 'package:Telehealth/data/models/medication.dart';
 import 'package:Telehealth/data/repositories/auth_repository.dart';
 import 'package:Telehealth/data/repositories/consultation_repository.dart';
+import 'package:Telehealth/data/repositories/doctor_profile_repository.dart';
 import 'package:Telehealth/data/repositories/conversation_repository.dart';
 import 'package:Telehealth/data/repositories/doctor_repository.dart';
 import 'package:Telehealth/data/repositories/journal_repository.dart';
 import 'package:Telehealth/data/repositories/medication_repository.dart';
+import 'package:Telehealth/data/repositories/patient_profile_repository.dart';
 import 'package:Telehealth/mascot/ai_mascot.dart';
 import 'package:Telehealth/mascot/mascot_controller.dart';
 
@@ -38,9 +42,14 @@ class _UpcomingScheduleItem {
 }
 
 class DashboardPage extends StatefulWidget {
-  const DashboardPage({super.key, this.showNavBar = false});
+  const DashboardPage({
+    super.key,
+    this.showNavBar = false,
+    this.profileRepository,
+  });
 
   final bool showNavBar;
+  final PatientProfileRepository? profileRepository;
 
   @override
   State<DashboardPage> createState() => _DashboardPageState();
@@ -52,6 +61,9 @@ class _DashboardPageState extends State<DashboardPage> {
   bool _loading = true;
   String? _error;
   List<Doctor> _recommended = const [];
+
+  /// `doctors.id` → Firebase UID dokter (untuk foto profil).
+  Map<String, String> _doctorUserIds = const {};
   List<Conversation> _activeConsultations = const [];
   List<JournalEntry> _journalEntries = const [];
   List<JournalCategory> _journalCategories = const [];
@@ -59,6 +71,11 @@ class _DashboardPageState extends State<DashboardPage> {
   StreamSubscription<void>? _medicationWatch;
   StreamSubscription<void>? _journalWatch;
   int _journalRevision = 0;
+  final _auth = AuthRepository.instance;
+  StreamSubscription<Uint8List>? _avatarWatch;
+  String? _avatarAccountId;
+  Uint8List? _avatar;
+  int _avatarRevision = 0;
 
   /// Konsultasi pasien ke dokter (dari Supabase; kosong pada mode simulasi).
   List<ConsultationSession> _doctorConsultations = const [];
@@ -73,6 +90,8 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   void initState() {
     super.initState();
+    _auth.addListener(_syncAvatarAccount);
+    _syncAvatarAccount();
     _journalWatch = JournalRepository.instance.watchChanges().listen(
       (_) => _refreshJournal(),
     );
@@ -87,7 +106,48 @@ class _DashboardPageState extends State<DashboardPage> {
     _symptomMascot.dispose();
     _medicationWatch?.cancel();
     _journalWatch?.cancel();
+    _auth.removeListener(_syncAvatarAccount);
+    _avatarWatch?.cancel();
     super.dispose();
+  }
+
+  void _syncAvatarAccount() {
+    final accountId = _auth.currentUser?.id;
+    if (_avatarAccountId == accountId) return;
+
+    _avatarWatch?.cancel();
+    _avatarAccountId = accountId;
+    if (_avatar != null) setState(() => _avatar = null);
+    final revision = ++_avatarRevision;
+    if (accountId == null) return;
+
+    final repository =
+        widget.profileRepository ?? PatientProfileRepository.instance;
+    _avatarWatch = repository.watchAvatarChanges(accountId).listen((bytes) {
+      if (!mounted || _auth.currentUser?.id != accountId) return;
+      ++_avatarRevision;
+      setState(() => _avatar = bytes);
+    });
+    unawaited(_loadAvatar(repository, accountId, revision));
+  }
+
+  Future<void> _loadAvatar(
+    PatientProfileRepository repository,
+    String accountId,
+    int revision,
+  ) async {
+    try {
+      final bytes = await repository.loadAvatar();
+      if (!mounted ||
+          _auth.currentUser?.id != accountId ||
+          revision != _avatarRevision ||
+          bytes == null) {
+        return;
+      }
+      setState(() => _avatar = bytes);
+    } catch (_) {
+      // Keep the initials if the private photo cannot be downloaded.
+    }
   }
 
   Future<void> _refreshMedications() async {
@@ -133,8 +193,18 @@ class _DashboardPageState extends State<DashboardPage> {
           .where((c) => c.type == 'dokter')
           .take(3)
           .toList();
+      Map<String, String> doctorUserIds = const {};
+      try {
+        doctorUserIds = await DoctorProfileRepository.instance.directoryUserIds(
+          doctors.map((doctor) => doctor.id),
+        );
+      } catch (_) {
+        // Foto profil opsional.
+      }
+      if (!mounted) return;
       setState(() {
         _recommended = doctors.take(3).toList();
+        _doctorUserIds = doctorUserIds;
         if (journalRevision == _journalRevision) {
           _journalEntries = results[1] as List<JournalEntry>;
         }
@@ -221,7 +291,7 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final userName = AuthRepository.instance.currentUser?.name ?? 'RiFaEl';
+    final userName = _auth.currentUser?.name ?? 'Pasien';
 
     return Scaffold(
       appBar: _buildHeader(scheme, userName),
@@ -286,7 +356,7 @@ class _DashboardPageState extends State<DashboardPage> {
       ),
       title: Row(
         children: [
-          _HeaderAvatar(name: userName, scheme: scheme),
+          _HeaderAvatar(name: userName, scheme: scheme, photo: _avatar),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -1459,12 +1529,9 @@ class _DashboardPageState extends State<DashboardPage> {
                   ),
                   leading: CircleAvatar(
                     backgroundColor: scheme.primaryContainer,
-                    child: Text(
-                      doc.initials,
-                      style: TextStyle(
-                        color: scheme.onPrimaryContainer,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    child: DoctorAvatarImage(
+                      userId: _doctorUserIds[doc.id] ?? '',
+                      size: 40,
                     ),
                   ),
                   title: Text(
@@ -1485,20 +1552,42 @@ class _DashboardPageState extends State<DashboardPage> {
                         ),
                       ),
                       const SizedBox(height: 2),
-                      Row(
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 4,
                         children: [
                           const Icon(Icons.star, color: Colors.amber, size: 14),
-                          const SizedBox(width: 2),
                           Text(
                             '${doc.rating}',
                             style: const TextStyle(fontSize: 12),
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 4),
                           Text(
                             '• ${doc.experience} thn',
                             style: TextStyle(
                               fontSize: 11,
                               color: Colors.grey.shade500,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              color: doc.available
+                                  ? Colors.green
+                                  : Colors.orange,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          Text(
+                            doc.available ? 'Aktif' : 'Istirahat',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: doc.available
+                                  ? Colors.green.shade700
+                                  : Colors.orange.shade800,
                             ),
                           ),
                         ],
@@ -1748,12 +1837,13 @@ class _QuickActionCard extends StatelessWidget {
   }
 }
 
-/// Avatar inisial pada header dashboard.
+/// Foto profil pada header, dengan inisial saat foto tidak tersedia.
 class _HeaderAvatar extends StatelessWidget {
-  const _HeaderAvatar({required this.name, required this.scheme});
+  const _HeaderAvatar({required this.name, required this.scheme, this.photo});
 
   final String name;
   final ColorScheme scheme;
+  final Uint8List? photo;
 
   String get _initials {
     final parts = name
@@ -1768,6 +1858,16 @@ class _HeaderAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bytes = photo;
+    final initials = Text(
+      _initials,
+      style: TextStyle(
+        color: scheme.onPrimary,
+        fontWeight: FontWeight.w700,
+        fontSize: 16,
+        letterSpacing: 0.3,
+      ),
+    );
     return Container(
       width: 46,
       height: 46,
@@ -1780,15 +1880,18 @@ class _HeaderAvatar extends StatelessWidget {
           width: 1.5,
         ),
       ),
-      child: Text(
-        _initials,
-        style: TextStyle(
-          color: scheme.onPrimary,
-          fontWeight: FontWeight.w700,
-          fontSize: 16,
-          letterSpacing: 0.3,
-        ),
-      ),
+      child: bytes == null
+          ? initials
+          : ClipOval(
+              child: Image.memory(
+                bytes,
+                width: double.infinity,
+                height: double.infinity,
+                fit: BoxFit.cover,
+                excludeFromSemantics: true,
+                errorBuilder: (_, _, _) => Center(child: initials),
+              ),
+            ),
     );
   }
 }

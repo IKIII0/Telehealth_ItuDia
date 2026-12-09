@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:Telehealth/core/widgets/app_dialogs.dart';
+import 'package:Telehealth/core/widgets/doctor_avatar_image.dart';
 import 'package:Telehealth/data/models/consultation_session.dart';
 import 'package:Telehealth/data/repositories/consultation_repository.dart';
+import 'package:Telehealth/data/repositories/review_repository.dart';
 
 /// Daftar konsultasi pasien: permintaan yang dikirim ke dokter beserta
 /// statusnya (menunggu, terjadwal, berlangsung, selesai).
@@ -34,6 +36,7 @@ class _PatientConsultationListPageState
       _error = null;
     });
     try {
+      await ConsultationRepository.instance.runSessionMaintenance();
       final sessions = await ConsultationRepository.instance.getMySessions();
       if (!mounted) return;
       setState(() {
@@ -173,9 +176,9 @@ class _SessionCard extends StatelessWidget {
                     backgroundColor: scheme.primaryContainer.withValues(
                       alpha: 0.6,
                     ),
-                    child: Icon(
-                      Icons.medical_services_outlined,
-                      color: scheme.primary,
+                    child: DoctorAvatarImage(
+                      userId: session.doctorUserId,
+                      size: 44,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -292,6 +295,7 @@ class _PatientConsultationRoomPageState
   bool _sending = false;
   String? _error;
   Timer? _poll;
+  bool _reviewPrompted = false;
 
   @override
   void initState() {
@@ -333,6 +337,7 @@ class _PatientConsultationRoomPageState
       });
       _scrollToBottom();
       _syncPolling(session.status);
+      _maybePromptReview(session);
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -403,6 +408,49 @@ class _PatientConsultationRoomPageState
     }
   }
 
+  /// Tampilkan pop-up rating sekali saat sesi selesai dan belum diulas.
+  Future<void> _maybePromptReview(ConsultationSession session) async {
+    if (_reviewPrompted ||
+        session.status != ConsultationStatus.completed ||
+        session.doctorName.isEmpty) {
+      return;
+    }
+    _reviewPrompted = true;
+
+    final reviewed = await ReviewRepository.instance.hasReviewedSession(
+      session.sessionId,
+    );
+    if (!mounted || reviewed) return;
+
+    final result = await showDialog<_PatientRatingResult>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _PatientRatingDialog(
+        doctorName: session.doctorName,
+        specialty: session.doctorSpecialization,
+      ),
+    );
+    if (result == null || !mounted) return;
+
+    try {
+      final doctorId = await ReviewRepository.instance.directoryDoctorIdForUser(
+        session.doctorUserId,
+      );
+      await ReviewRepository.instance.submit(
+        doctorId: doctorId,
+        doctorName: session.doctorName,
+        session: session,
+        rating: result.rating,
+        comment: result.comment,
+      );
+      if (!mounted) return;
+      showAppSnack(context, 'Terima kasih atas ulasan Anda');
+    } catch (_) {
+      if (!mounted) return;
+      showAppSnack(context, 'Gagal mengirim ulasan', success: false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -413,21 +461,37 @@ class _PatientConsultationRoomPageState
       appBar: AppBar(
         backgroundColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        title: Row(
           children: [
-            Text(
-              session?.doctorName.isNotEmpty == true
-                  ? session!.doctorName
-                  : 'Konsultasi',
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-              overflow: TextOverflow.ellipsis,
-            ),
-            if (session != null)
-              Text(
-                session.status.label,
-                style: const TextStyle(fontSize: 11, color: Colors.white70),
+            if (session != null) ...[
+              DoctorAvatarImage(userId: session.doctorUserId, size: 36),
+              const SizedBox(width: 10),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    session?.doctorName.isNotEmpty == true
+                        ? session!.doctorName
+                        : 'Konsultasi',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (session != null)
+                    Text(
+                      session.status.label,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Colors.white70,
+                      ),
+                    ),
+                ],
               ),
+            ),
           ],
         ),
         actions: [
@@ -658,6 +722,172 @@ class _StatusBanner extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+class _PatientRatingResult {
+  const _PatientRatingResult({required this.rating, required this.comment});
+
+  final int rating;
+  final String comment;
+}
+
+/// Pop-up rating yang muncul saat sesi konsultasi selesai.
+class _PatientRatingDialog extends StatefulWidget {
+  const _PatientRatingDialog({
+    required this.doctorName,
+    required this.specialty,
+  });
+
+  final String doctorName;
+  final String specialty;
+
+  @override
+  State<_PatientRatingDialog> createState() => _PatientRatingDialogState();
+}
+
+class _PatientRatingDialogState extends State<_PatientRatingDialog> {
+  final _commentCtrl = TextEditingController();
+  int _rating = 0;
+  String? _error;
+
+  @override
+  void dispose() {
+    _commentCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_rating < 1) {
+      setState(() => _error = 'Pilih rating bintang terlebih dahulu.');
+      return;
+    }
+    Navigator.of(context).pop(
+      _PatientRatingResult(rating: _rating, comment: _commentCtrl.text.trim()),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
+      contentPadding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
+      actionsPadding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+      title: Row(
+        children: [
+          Icon(Icons.rate_review_rounded, color: scheme.primary),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Text(
+              'Beri Rating Dokter',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Sesi konsultasi telah selesai. Bagaimana pengalaman Anda '
+              'dengan dokter ini?',
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.4,
+                color: Colors.grey.shade700,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              widget.doctorName,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+            ),
+            if (widget.specialty.trim().isNotEmpty)
+              Text(
+                widget.specialty,
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              ),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(5, (index) {
+                final star = index + 1;
+                return IconButton(
+                  onPressed: () => setState(() {
+                    _rating = star;
+                    _error = null;
+                  }),
+                  icon: Icon(
+                    star <= _rating
+                        ? Icons.star_rounded
+                        : Icons.star_outline_rounded,
+                    color: Colors.amber,
+                    size: 36,
+                  ),
+                );
+              }),
+            ),
+            const SizedBox(height: 6),
+            TextField(
+              controller: _commentCtrl,
+              maxLines: 3,
+              decoration: InputDecoration(
+                hintText: 'Tulis ulasan Anda (opsional)',
+                filled: true,
+                fillColor: scheme.surfaceContainerHighest.withValues(
+                  alpha: 0.4,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _error!,
+                style: TextStyle(fontSize: 12, color: scheme.error),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => Navigator.of(context).pop(),
+                style: OutlinedButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text('Nanti'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: FilledButton(
+                onPressed: _submit,
+                style: FilledButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text('Kirim'),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

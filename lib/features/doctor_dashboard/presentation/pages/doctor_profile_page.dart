@@ -1,14 +1,23 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:Telehealth/core/routing/app_routes.dart';
 import 'package:Telehealth/core/widgets/app_dialogs.dart';
-import 'package:Telehealth/core/widgets/app_icon.dart';
+import 'package:Telehealth/core/widgets/doctor_avatar_image.dart';
 import 'package:Telehealth/core/widgets/doctor_nav_bar.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
 import 'package:Telehealth/data/models/doctor_profile.dart';
+import 'package:Telehealth/data/models/doctor_review.dart';
 import 'package:Telehealth/data/repositories/auth_repository.dart';
 import 'package:Telehealth/data/repositories/doctor_profile_repository.dart';
+import 'package:Telehealth/data/repositories/review_repository.dart';
+import 'package:Telehealth/features/profile/presentation/pages/profile_password_page.dart';
+import 'package:Telehealth/features/profile/presentation/pages/profile_photo_crop_page.dart';
 
 /// Halaman profil dokter.
 ///
@@ -36,11 +45,17 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
   late Map<String, String> _schedule;
   late bool _verified;
 
+  // ── Ulasan pasien ───────────────────────────────────────────────────────────
+  String _directoryDoctorId = '';
+  List<DoctorReview> _reviews = const [];
+  bool _loadingReviews = true;
+
   // ── Preferensi dokter ───────────────────────────────────────────────────────
   bool _notifNewPatient = true;
   bool _notifChatMessage = true;
   bool _acceptingConsultations = true;
   bool _autoSummarize = true;
+  bool _savingAvatar = false;
 
   @override
   void initState() {
@@ -59,32 +74,50 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
     if (!repo.isRemote) return;
 
     try {
-      final remote = await repo.fetchMine();
-      final settings = await repo.fetchSettings();
+      final account = await repo.loadAccount();
       if (!mounted) return;
+      if (account == null) return;
+
       setState(() {
-        if (remote != null) {
-          if (remote.specialization.isNotEmpty) {
-            _specialization = remote.specialization;
-          }
-          if (remote.strNumber.isNotEmpty) _strNumber = remote.strNumber;
-          if (remote.hospital.isNotEmpty) _hospital = remote.hospital;
-          if (remote.experienceYears > 0) {
-            _experienceYears = remote.experienceYears;
-          }
-          if (remote.bio.isNotEmpty) _bio = remote.bio;
-          if (remote.practiceSchedule.isNotEmpty) {
-            _schedule = Map.from(remote.practiceSchedule);
-          }
-          _verified = remote.verified;
-        }
-        if (settings != null) {
-          _acceptingConsultations = settings.acceptingConsultations;
-          _notifNewPatient = settings.notifyNewRequest;
-          _notifChatMessage = settings.notifyChatMessage;
-          _autoSummarize = settings.autoSummarize;
-        }
+        if (account.name.isNotEmpty) _name = account.name;
+        if (account.email.isNotEmpty) _email = account.email;
+        _phone = account.phone;
+        _specialization = account.specialization;
+        _strNumber = account.strNumber;
+        _hospital = account.hospital;
+        _experienceYears = account.experienceYears;
+        _bio = account.bio;
+        _schedule = Map.from(account.practiceSchedule);
+        _verified = account.verified;
+        _directoryDoctorId = account.directoryDoctorId;
+        _acceptingConsultations = account.settings.acceptingConsultations;
+        _notifNewPatient = account.settings.notifyNewRequest;
+        _notifChatMessage = account.settings.notifyChatMessage;
+        _autoSummarize = account.settings.autoSummarize;
       });
+
+      // Selaraskan sesi lokal agar layar lain memakai data database.
+      final user = AuthRepository.instance.currentUser;
+      _loadReviews();
+
+      if (user != null) {
+        AuthRepository.instance.updateCurrentUser(
+          user.copyWith(
+            name: account.name.isEmpty ? null : account.name,
+            doctorProfile: DoctorProfile(
+              doctorId: account.directoryDoctorId,
+              specialization: account.specialization,
+              strNumber: account.strNumber,
+              hospital: account.hospital,
+              experienceYears: account.experienceYears,
+              bio: account.bio,
+              practiceSchedule: account.practiceSchedule,
+              phone: account.phone,
+              verified: account.verified,
+            ),
+          ),
+        );
+      }
     } catch (error) {
       debugPrint('[DoctorProfilePage] gagal memuat profil dokter: $error');
     }
@@ -92,36 +125,56 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
 
   void _applyLocalProfile() {
     final user = AuthRepository.instance.currentUser;
-    final profile = user?.doctorProfile ?? DoctorProfile.simulatedDefault();
+    final profile = user?.doctorProfile;
 
-    _name = user?.name ?? 'dr. Rifki Al Sauqy, Sp.JP';
-    _email = user?.email ?? 'dokter@gmail.com';
-    _phone = profile.phone.isNotEmpty ? profile.phone : '+62 812 9000 1122';
-    _specialization = profile.specialization.isNotEmpty
-        ? profile.specialization
-        : 'Spesialis Jantung & Pembuluh Darah';
-    _strNumber = profile.strNumber.isNotEmpty
-        ? profile.strNumber
-        : 'STR-2024-16284';
-    _hospital = profile.hospital.isNotEmpty
-        ? profile.hospital
-        : 'RS Jantung Harapan Kita';
-    _experienceYears = profile.experienceYears > 0
-        ? profile.experienceYears
-        : 12;
-    _bio = profile.bio.isNotEmpty
-        ? profile.bio
-        : 'Spesialis jantung berpengalaman dalam penanganan penyakit '
-              'jantung koroner, aritmia, dan gagal jantung. Melayani '
-              'konsultasi Telehealth dan edukasi pencegahan kardiovaskular.';
-    _schedule = profile.practiceSchedule.isNotEmpty
+    _name = user?.name ?? '';
+    _email = user?.email ?? '';
+    _phone = profile?.phone ?? '';
+    _specialization = profile?.specialization ?? '';
+    _strNumber = profile?.strNumber ?? '';
+    _hospital = profile?.hospital ?? '';
+    _experienceYears = profile?.experienceYears ?? 0;
+    _bio = profile?.bio ?? '';
+    _schedule = profile != null && profile.practiceSchedule.isNotEmpty
         ? Map.from(profile.practiceSchedule)
-        : {
-            'Senin - Jumat': '09:00 - 15:00',
-            'Sabtu': '09:00 - 12:00',
-            'Minggu': 'Libur / On Call',
-          };
-    _verified = profile.verified;
+        : const {};
+    _verified = profile?.verified ?? false;
+    _directoryDoctorId = profile?.doctorId ?? '';
+  }
+
+  /// Muat ulasan pasien untuk dokter ini dari database.
+  Future<void> _loadReviews() async {
+    final uid = AuthRepository.instance.currentUser?.id ?? '';
+    final doctorId = _directoryDoctorId.isNotEmpty
+        ? _directoryDoctorId
+        : (uid.isNotEmpty ? 'acc_$uid' : '');
+    if (doctorId.isEmpty) {
+      if (mounted) setState(() => _loadingReviews = false);
+      return;
+    }
+    try {
+      final reviews = await ReviewRepository.instance.fetchForDoctor(doctorId);
+      if (!mounted) return;
+      setState(() {
+        _reviews = reviews;
+        _loadingReviews = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingReviews = false);
+    }
+  }
+
+  double? get _averageRating {
+    if (_reviews.isEmpty) return null;
+    final total = _reviews.fold<int>(0, (sum, r) => sum + r.rating);
+    return total / _reviews.length;
+  }
+
+  /// Teks pengganti agar profil yang belum diisi tidak tampak seperti data palsu.
+  String _orDash(String value) {
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? 'Belum diisi' : trimmed;
   }
 
   @override
@@ -154,6 +207,8 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
             _buildCredentialsCard(scheme),
             const SizedBox(height: 20),
             _buildPracticeScheduleCard(scheme),
+            const SizedBox(height: 20),
+            _buildReviewsCard(scheme),
             const SizedBox(height: 20),
             _buildPreferenceCard(scheme),
             const SizedBox(height: 20),
@@ -215,7 +270,10 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
                 child: CircleAvatar(
                   radius: 52,
                   backgroundColor: Colors.white,
-                  child: AppIcon('Dokter', size: 84, fallback: Icons.person),
+                  child: DoctorAvatarImage(
+                    userId: AuthRepository.instance.currentUser?.id ?? '',
+                    size: 84,
+                  ),
                 ),
               ),
               Positioned(
@@ -234,6 +292,39 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
                   ),
                 ),
               ),
+              Positioned(
+                bottom: 0,
+                left: 0,
+                child: GestureDetector(
+                  onTap: _savingAvatar ? null : _changeAvatar,
+                  child: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: scheme.outlineVariant),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.12),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: _savingAvatar
+                        ? const Padding(
+                            padding: EdgeInsets.all(9),
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Icon(
+                            Icons.photo_camera_outlined,
+                            size: 18,
+                            color: scheme.primary,
+                          ),
+                  ),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 20),
@@ -248,7 +339,9 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
           ),
           const SizedBox(height: 6),
           Text(
-            _specialization,
+            _specialization.trim().isEmpty
+                ? 'Spesialisasi belum diisi'
+                : _specialization,
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 14,
@@ -258,7 +351,7 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
           ),
           const SizedBox(height: 4),
           Text(
-            _email,
+            _email.trim().isEmpty ? 'Email belum diisi' : _email,
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 13, color: Colors.white60),
           ),
@@ -441,15 +534,27 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
   // ── Informasi Kredensial & Praktik Medis ─────────────────────────────────────
   Widget _buildCredentialsCard(ColorScheme scheme) {
     final rows = [
-      (Icons.local_hospital_outlined, 'Rumah Sakit Praktik', _hospital),
-      (Icons.workspace_premium_outlined, 'Spesialisasi', _specialization),
-      (Icons.badge_outlined, 'Nomor STR (Surat Tanda Registrasi)', _strNumber),
+      (
+        Icons.local_hospital_outlined,
+        'Rumah Sakit Praktik',
+        _orDash(_hospital),
+      ),
+      (
+        Icons.workspace_premium_outlined,
+        'Spesialisasi',
+        _orDash(_specialization),
+      ),
+      (
+        Icons.badge_outlined,
+        'Nomor STR (Surat Tanda Registrasi)',
+        _orDash(_strNumber),
+      ),
       (
         Icons.history_edu_outlined,
         'Pengalaman Praktik Klinis',
-        '$_experienceYears tahun',
+        _experienceYears > 0 ? '$_experienceYears tahun' : 'Belum diisi',
       ),
-      (Icons.phone_outlined, 'Nomor Telepon Praktik', _phone),
+      (Icons.phone_outlined, 'Nomor Telepon Praktik', _orDash(_phone)),
       (
         Icons.verified_user_outlined,
         'Status Verifikasi Kredensial',
@@ -477,7 +582,12 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
             _infoRow(scheme, r.$1, r.$2, r.$3),
             const Divider(height: 28),
           ],
-          _infoRow(scheme, Icons.notes_rounded, 'Bio & Keahlian Medis', _bio),
+          _infoRow(
+            scheme,
+            Icons.notes_rounded,
+            'Bio & Keahlian Medis',
+            _orDash(_bio),
+          ),
         ],
       ),
     );
@@ -500,6 +610,19 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
       ),
       child: Column(
         children: [
+          if (_schedule.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHighest.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Text(
+                'Jadwal praktik belum diatur. Tekan "Atur" untuk menambahkan.',
+                style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+              ),
+            ),
           for (final entry in _schedule.entries)
             Container(
               margin: const EdgeInsets.only(bottom: 12),
@@ -550,6 +673,158 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
         ],
       ),
     );
+  }
+
+  // ── Ulasan Pasien ───────────────────────────────────────────────────────────
+  Widget _buildReviewsCard(ColorScheme scheme) {
+    final avg = _averageRating;
+    return _sectionCard(
+      scheme,
+      title: 'Ulasan Pasien',
+      icon: Icons.star_rounded,
+      trailing: avg == null
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.star_rounded, color: Colors.amber, size: 18),
+                const SizedBox(width: 4),
+                Text(
+                  '${avg.toStringAsFixed(1)} (${_reviews.length})',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+      child: _loadingReviews
+          ? const Padding(
+              padding: EdgeInsets.symmetric(vertical: 18),
+              child: Center(
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            )
+          : (_reviews.isEmpty
+                ? Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 18,
+                    ),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHighest.withValues(
+                        alpha: 0.3,
+                      ),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      'Belum ada ulasan. Ulasan pasien muncul otomatis setelah '
+                      'sesi konsultasi selesai dan dinilai.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.4,
+                        color: Colors.grey.shade700,
+                      ),
+                    ),
+                  )
+                : Column(
+                    children: [
+                      for (final review in _reviews)
+                        _buildReviewItem(scheme, review),
+                    ],
+                  )),
+    );
+  }
+
+  Widget _buildReviewItem(ColorScheme scheme, DoctorReview review) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.3),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 16,
+                backgroundColor: scheme.primary.withValues(alpha: 0.12),
+                child: Text(
+                  review.initials,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.primary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  review.patientName.isEmpty ? 'Pasien' : review.patientName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                _formatReviewDate(review.createdAt),
+                style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: List.generate(
+              5,
+              (i) => Icon(
+                i < review.rating
+                    ? Icons.star_rounded
+                    : Icons.star_outline_rounded,
+                color: Colors.amber,
+                size: 15,
+              ),
+            ),
+          ),
+          if (review.comment.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              review.comment,
+              style: const TextStyle(fontSize: 13, height: 1.4),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  String _formatReviewDate(DateTime date) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
+    ];
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
   }
 
   // ── Preferensi Dokter ───────────────────────────────────────────────────────
@@ -655,10 +930,7 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
             scheme,
             Icons.lock_outline,
             'Ganti Password Akun',
-            onTap: () => showAppSnack(
-              context,
-              'Tautan ubah kata sandi dapat diakses lewat menu reset password.',
-            ),
+            onTap: _openChangePassword,
           ),
           _divider(),
           _menuItem(
@@ -740,16 +1012,6 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
       final updatedExp = result['experienceYears'] as int;
       final updatedBio = result['bio'] as String;
 
-      AuthRepository.instance.updateDoctorProfile(
-        name: updatedName,
-        phone: updatedPhone,
-        specialization: updatedSpec,
-        hospital: updatedHospital,
-        strNumber: updatedStr,
-        experienceYears: updatedExp,
-        bio: updatedBio,
-      );
-
       setState(() {
         _name = updatedName;
         _phone = updatedPhone;
@@ -760,7 +1022,20 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
         _bio = updatedBio;
       });
 
+      // Simpan ke database lebih dulu, lalu beri tahu sesi lokal agar layar
+      // lain (dashboard) memuat ulang data terbaru dari database.
       final saved = await _persistProfile();
+
+      AuthRepository.instance.updateDoctorProfile(
+        name: updatedName,
+        phone: updatedPhone,
+        specialization: updatedSpec,
+        hospital: updatedHospital,
+        strNumber: updatedStr,
+        experienceYears: updatedExp,
+        bio: updatedBio,
+      );
+
       if (!mounted) return;
       showAppSnack(
         context,
@@ -780,8 +1055,6 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
     );
 
     if (result != null && mounted) {
-      AuthRepository.instance.updateDoctorProfile(practiceSchedule: result);
-
       setState(() {
         _schedule = result;
       });
@@ -798,6 +1071,8 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
         }
         return;
       }
+
+      AuthRepository.instance.updateDoctorProfile(practiceSchedule: result);
 
       if (!mounted) return;
       showAppSnack(context, 'Jadwal praktik dokter berhasil diperbarui');
@@ -867,6 +1142,109 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
     );
   }
 
+  Future<void> _openChangePassword() async {
+    final accountId = AuthRepository.instance.currentUser?.id;
+    if (accountId == null) {
+      showAppSnack(
+        context,
+        'Silakan masuk kembali untuk mengganti password.',
+        success: false,
+      );
+      return;
+    }
+
+    final changed = await Navigator.of(context, rootNavigator: true).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ProfilePasswordPage(accountId: accountId),
+      ),
+    );
+    if (!mounted || changed != true) return;
+    showAppSnack(
+      context,
+      'Password akun berhasil diganti. Gunakan password baru saat masuk berikutnya.',
+      title: 'Berhasil',
+    );
+  }
+
+  /// Pilih, potong, lalu unggah foto profil dokter.
+  Future<void> _changeAvatar() async {
+    final accountId = AuthRepository.instance.currentUser?.id;
+    if (accountId == null || _savingAvatar) return;
+
+    setState(() => _savingAvatar = true);
+    try {
+      final photo = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 800,
+        maxHeight: 800,
+        imageQuality: 85,
+        requestFullMetadata: false,
+      );
+      if (!mounted || photo == null) return;
+      if (await photo.length() > DoctorProfileRepository.maxAvatarBytes) {
+        throw const FormatException('Ukuran foto maksimal 5 MB.');
+      }
+      final original = await photo.readAsBytes();
+      if (!mounted) return;
+      final codec = await ui.instantiateImageCodecWithSize(
+        await ui.ImmutableBuffer.fromUint8List(original),
+        getTargetSize: (width, height) => width >= height
+            ? ui.TargetImageSize(width: width > 800 ? 800 : width)
+            : ui.TargetImageSize(height: height > 800 ? 800 : height),
+      );
+      final ui.Image image;
+      try {
+        image = (await codec.getNextFrame()).image;
+      } finally {
+        codec.dispose();
+      }
+      final Uint8List? bytes;
+      try {
+        if (!mounted || AuthRepository.instance.currentUser?.id != accountId) {
+          return;
+        }
+        final route = MaterialPageRoute<Uint8List>(
+          builder: (_) => ProfilePhotoCropPage(image: image),
+        );
+        bytes = await Navigator.of(context, rootNavigator: true).push(route);
+        await route.completed;
+      } finally {
+        image.dispose();
+      }
+      if (!mounted || bytes == null) return;
+      await DoctorProfileRepository.instance.saveAvatar(bytes);
+      if (!mounted) return;
+      showAppSnack(
+        context,
+        'Foto profil dokter berhasil diperbarui.',
+        title: 'Berhasil',
+      );
+    } on FormatException catch (error) {
+      if (mounted) showAppSnack(context, error.message, success: false);
+    } on StorageException catch (error) {
+      if (!mounted) return;
+      final message = switch (error.statusCode) {
+        '401' || '403' => 'Akses penyimpanan ditolak. Silakan masuk kembali.',
+        '404' => 'Penyimpanan foto profil belum tersedia.',
+        '413' => 'Ukuran foto maksimal 5 MB.',
+        _ => 'Foto profil gagal disimpan. Coba lagi.',
+      };
+      showAppSnack(context, message, success: false);
+    } on StateError catch (error) {
+      if (mounted) showAppSnack(context, error.message, success: false);
+    } catch (_) {
+      if (mounted) {
+        showAppSnack(
+          context,
+          'Foto profil gagal disimpan. Coba lagi.',
+          success: false,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingAvatar = false);
+    }
+  }
+
   Future<bool> _saveSettings() async {
     final repo = DoctorProfileRepository.instance;
     if (!repo.isRemote) return true;
@@ -899,6 +1277,8 @@ class _DoctorProfilePageState extends State<DoctorProfilePage> {
         experienceYears: _experienceYears,
         bio: _bio,
         practiceSchedule: _schedule,
+        directoryDoctorId:
+            AuthRepository.instance.currentUser?.doctorProfile?.doctorId ?? '',
       );
       return true;
     } catch (error) {
@@ -1183,7 +1563,17 @@ class _EditDoctorProfileDialogState extends State<_EditDoctorProfileDialog> {
   }
 }
 
-/// Dialog stateful untuk atur jadwal praktik.
+/// Rentang waktu praktik hasil pembacaan nilai jadwal tersimpan.
+class _ScheduleRange {
+  const _ScheduleRange(this.start, this.end, this.closed);
+
+  final TimeOfDay start;
+  final TimeOfDay end;
+  final bool closed;
+}
+
+/// Dialog stateful untuk mengatur jadwal praktik memakai pemilih jam
+/// (tanpa mengetik manual dari keyboard).
 class _EditDoctorScheduleDialog extends StatefulWidget {
   const _EditDoctorScheduleDialog({required this.initialSchedule});
 
@@ -1195,25 +1585,146 @@ class _EditDoctorScheduleDialog extends StatefulWidget {
 }
 
 class _EditDoctorScheduleDialogState extends State<_EditDoctorScheduleDialog> {
-  late final TextEditingController _weekdayCtrl;
-  late final TextEditingController _weekendCtrl;
+  static const String _weekdayKey = 'Senin - Jumat';
+  static const String _saturdayKey = 'Sabtu';
+  static const String _sundayKey = 'Minggu';
+
+  late TimeOfDay _weekdayStart;
+  late TimeOfDay _weekdayEnd;
+  late bool _weekdayClosed;
+
+  late TimeOfDay _saturdayStart;
+  late TimeOfDay _saturdayEnd;
+  late bool _saturdayClosed;
+
+  late TimeOfDay _sundayStart;
+  late TimeOfDay _sundayEnd;
+  late bool _sundayClosed;
+
+  String? _error;
 
   @override
   void initState() {
     super.initState();
-    _weekdayCtrl = TextEditingController(
-      text: widget.initialSchedule['Senin - Jumat'] ?? '09:00 - 15:00',
+    final weekday = _parseRange(
+      widget.initialSchedule[_weekdayKey],
+      const TimeOfDay(hour: 9, minute: 0),
+      const TimeOfDay(hour: 15, minute: 0),
+      defaultClosed: false,
     );
-    _weekendCtrl = TextEditingController(
-      text: widget.initialSchedule['Sabtu'] ?? '09:00 - 12:00',
+    _weekdayStart = weekday.start;
+    _weekdayEnd = weekday.end;
+    _weekdayClosed = weekday.closed;
+
+    final saturday = _parseRange(
+      widget.initialSchedule[_saturdayKey],
+      const TimeOfDay(hour: 9, minute: 0),
+      const TimeOfDay(hour: 12, minute: 0),
+      defaultClosed: false,
     );
+    _saturdayStart = saturday.start;
+    _saturdayEnd = saturday.end;
+    _saturdayClosed = saturday.closed;
+
+    final sunday = _parseRange(
+      widget.initialSchedule[_sundayKey],
+      const TimeOfDay(hour: 9, minute: 0),
+      const TimeOfDay(hour: 12, minute: 0),
+      defaultClosed: true,
+    );
+    _sundayStart = sunday.start;
+    _sundayEnd = sunday.end;
+    _sundayClosed = sunday.closed;
   }
 
-  @override
-  void dispose() {
-    _weekdayCtrl.dispose();
-    _weekendCtrl.dispose();
-    super.dispose();
+  _ScheduleRange _parseRange(
+    String? value,
+    TimeOfDay fallbackStart,
+    TimeOfDay fallbackEnd, {
+    required bool defaultClosed,
+  }) {
+    final raw = (value ?? '').trim();
+    if (raw.isEmpty) {
+      return _ScheduleRange(fallbackStart, fallbackEnd, defaultClosed);
+    }
+    final lower = raw.toLowerCase();
+    if (lower.contains('libur') || lower.contains('on call')) {
+      return _ScheduleRange(fallbackStart, fallbackEnd, true);
+    }
+    final parts = raw.split(RegExp(r'\s*-\s*'));
+    final start = _parseTime(
+      parts.isNotEmpty ? parts.first : '',
+      fallbackStart,
+    );
+    final end = _parseTime(parts.length > 1 ? parts[1] : '', fallbackEnd);
+    return _ScheduleRange(start, end, false);
+  }
+
+  TimeOfDay _parseTime(String value, TimeOfDay fallback) {
+    final match = RegExp(r'(\d{1,2})[:.](\d{2})').firstMatch(value);
+    if (match == null) return fallback;
+    final hour = int.tryParse(match.group(1)!);
+    final minute = int.tryParse(match.group(2)!);
+    if (hour == null || minute == null || hour > 23 || minute > 59) {
+      return fallback;
+    }
+    return TimeOfDay(hour: hour, minute: minute);
+  }
+
+  String _format(TimeOfDay time) {
+    final hour = time.hour.toString().padLeft(2, '0');
+    final minute = time.minute.toString().padLeft(2, '0');
+    return '$hour:$minute';
+  }
+
+  bool _isValidRange(TimeOfDay start, TimeOfDay end) {
+    return (start.hour * 60 + start.minute) < (end.hour * 60 + end.minute);
+  }
+
+  Future<void> _pickTime({
+    required TimeOfDay initial,
+    required String helpText,
+    required ValueChanged<TimeOfDay> onPicked,
+  }) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: initial,
+      helpText: helpText,
+      builder: (ctx, child) => MediaQuery(
+        data: MediaQuery.of(ctx).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (picked != null) onPicked(picked);
+  }
+
+  void _submit() {
+    if (!_weekdayClosed && !_isValidRange(_weekdayStart, _weekdayEnd)) {
+      setState(
+        () => _error = 'Jam selesai "Senin - Jumat" harus setelah jam mulai.',
+      );
+      return;
+    }
+    if (!_saturdayClosed && !_isValidRange(_saturdayStart, _saturdayEnd)) {
+      setState(() => _error = 'Jam selesai "Sabtu" harus setelah jam mulai.');
+      return;
+    }
+    if (!_sundayClosed && !_isValidRange(_sundayStart, _sundayEnd)) {
+      setState(() => _error = 'Jam selesai "Minggu" harus setelah jam mulai.');
+      return;
+    }
+
+    Navigator.of(context).pop(<String, String>{
+      _weekdayKey: _weekdayClosed
+          ? 'Libur'
+          : '${_format(_weekdayStart)} - ${_format(_weekdayEnd)}',
+      _saturdayKey: _saturdayClosed
+          ? 'Libur'
+          : '${_format(_saturdayStart)} - ${_format(_saturdayEnd)}',
+      _sundayKey: _sundayClosed
+          ? 'Libur / On Call'
+          : '${_format(_sundayStart)} - ${_format(_sundayEnd)}',
+    });
   }
 
   @override
@@ -1229,28 +1740,59 @@ class _EditDoctorScheduleDialogState extends State<_EditDoctorScheduleDialog> {
         'Atur Jadwal Praktik Dokter',
         Icons.schedule,
       ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(height: 8),
-          TextField(
-            controller: _weekdayCtrl,
-            decoration: _dialogDecoration(
-              labelText: 'Senin - Jumat',
-              hintText: 'Contoh: 09:00 - 15:00',
-              prefixIcon: Icon(Icons.access_time),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Pilih jam mulai dan selesai. Aktifkan "Libur" untuk hari tanpa '
+              'praktik.',
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
             ),
-          ),
-          const SizedBox(height: 20),
-          TextField(
-            controller: _weekendCtrl,
-            decoration: _dialogDecoration(
-              labelText: 'Sabtu',
-              hintText: 'Contoh: 09:00 - 12:00',
-              prefixIcon: Icon(Icons.access_time),
+            const SizedBox(height: 16),
+            _buildDayGroup(
+              label: _weekdayKey,
+              closed: _weekdayClosed,
+              start: _weekdayStart,
+              end: _weekdayEnd,
+              onClosedChanged: (v) => setState(() => _weekdayClosed = v),
+              onStartChanged: (v) => setState(() => _weekdayStart = v),
+              onEndChanged: (v) => setState(() => _weekdayEnd = v),
             ),
-          ),
-        ],
+            _buildDayGroup(
+              label: _saturdayKey,
+              closed: _saturdayClosed,
+              start: _saturdayStart,
+              end: _saturdayEnd,
+              onClosedChanged: (v) => setState(() => _saturdayClosed = v),
+              onStartChanged: (v) => setState(() => _saturdayStart = v),
+              onEndChanged: (v) => setState(() => _saturdayEnd = v),
+            ),
+            _buildDayGroup(
+              label: _sundayKey,
+              closed: _sundayClosed,
+              start: _sundayStart,
+              end: _sundayEnd,
+              onClosedChanged: (v) => setState(() => _sundayClosed = v),
+              onStartChanged: (v) => setState(() => _sundayStart = v),
+              onEndChanged: (v) => setState(() => _sundayEnd = v),
+            ),
+            if (_error != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    _error!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
       actions: [
         Row(
@@ -1266,20 +1808,160 @@ class _EditDoctorScheduleDialogState extends State<_EditDoctorScheduleDialog> {
             Expanded(
               child: FilledButton(
                 style: _dialogButtonShape(FilledButton.styleFrom),
-                onPressed: () {
-                  Navigator.of(context).pop({
-                    'Senin - Jumat': _weekdayCtrl.text.trim(),
-                    'Sabtu': _weekendCtrl.text.trim(),
-                    'Minggu':
-                        widget.initialSchedule['Minggu'] ?? 'Libur / On Call',
-                  });
-                },
+                onPressed: _submit,
                 child: const Text('Simpan'),
               ),
             ),
           ],
         ),
       ],
+    );
+  }
+
+  Widget _buildDayGroup({
+    required String label,
+    required bool closed,
+    required TimeOfDay start,
+    required TimeOfDay end,
+    required ValueChanged<bool> onClosedChanged,
+    required ValueChanged<TimeOfDay> onStartChanged,
+    required ValueChanged<TimeOfDay> onEndChanged,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.6)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.calendar_month, size: 18, color: scheme.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                'Libur',
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              ),
+              const SizedBox(width: 2),
+              Transform.scale(
+                scale: 0.8,
+                child: Switch(
+                  value: closed,
+                  onChanged: onClosedChanged,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: _buildTimeField(
+                  label: 'Mulai',
+                  time: start,
+                  enabled: !closed,
+                  helpText: 'Jam mulai $label',
+                  onPicked: onStartChanged,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Icon(
+                  Icons.arrow_forward_rounded,
+                  size: 16,
+                  color: Colors.grey.shade500,
+                ),
+              ),
+              Expanded(
+                child: _buildTimeField(
+                  label: 'Selesai',
+                  time: end,
+                  enabled: !closed,
+                  helpText: 'Jam selesai $label',
+                  onPicked: onEndChanged,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTimeField({
+    required String label,
+    required TimeOfDay time,
+    required bool enabled,
+    required String helpText,
+    required ValueChanged<TimeOfDay> onPicked,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: enabled
+          ? () =>
+                _pickTime(initial: time, helpText: helpText, onPicked: onPicked)
+          : null,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: enabled
+              ? scheme.surface
+              : scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: enabled
+                ? scheme.outlineVariant
+                : scheme.outlineVariant.withValues(alpha: 0.4),
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.access_time_rounded,
+              size: 16,
+              color: enabled ? scheme.primary : Colors.grey.shade400,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    enabled ? _format(time) : '--:--',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: enabled ? scheme.onSurface : Colors.grey.shade500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

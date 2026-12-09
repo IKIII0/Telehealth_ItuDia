@@ -4,10 +4,12 @@ import 'package:go_router/go_router.dart';
 import 'package:Telehealth/core/routing/app_routes.dart';
 import 'package:Telehealth/core/widgets/app_dialogs.dart';
 import 'package:Telehealth/core/widgets/async_state.dart';
+import 'package:Telehealth/core/widgets/doctor_avatar_image.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
 import 'package:Telehealth/data/models/consultation_session.dart';
 import 'package:Telehealth/data/models/doctor.dart';
 import 'package:Telehealth/data/models/doctor_review.dart';
+import 'package:Telehealth/data/repositories/doctor_profile_repository.dart';
 import 'package:Telehealth/data/repositories/doctor_repository.dart';
 import 'package:Telehealth/data/repositories/review_repository.dart';
 
@@ -99,11 +101,25 @@ class _DoctorDetailContentState extends State<_DoctorDetailContent> {
   List<DoctorReview> _reviews = const [];
   List<ConsultationSession> _reviewable = const [];
   bool _loadingReviews = true;
+  String _doctorUserId = '';
 
   @override
   void initState() {
     super.initState();
     _loadReviews();
+    _loadDoctorUserId();
+  }
+
+  Future<void> _loadDoctorUserId() async {
+    try {
+      final ids = await DoctorProfileRepository.instance.directoryUserIds([
+        doctor.id,
+      ]);
+      if (!mounted) return;
+      setState(() => _doctorUserId = ids[doctor.id] ?? '');
+    } catch (_) {
+      // Foto profil opsional.
+    }
   }
 
   Future<void> _loadReviews() async {
@@ -204,12 +220,9 @@ class _DoctorDetailContentState extends State<_DoctorDetailContent> {
                         child: CircleAvatar(
                           radius: 42,
                           backgroundColor: Colors.white.withValues(alpha: 0.18),
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Image.asset(
-                              RoleBadge.doctorIcon,
-                              filterQuality: FilterQuality.high,
-                            ),
+                          child: DoctorAvatarImage(
+                            userId: _doctorUserId,
+                            size: 84,
                           ),
                         ),
                       ),
@@ -250,12 +263,10 @@ class _DoctorDetailContentState extends State<_DoctorDetailContent> {
                           ],
                           _HeaderChip(
                             icon: Icons.circle,
-                            label: doctor.available
-                                ? 'Tersedia hari ini'
-                                : 'Belum tersedia',
+                            label: doctor.available ? 'Aktif' : 'Istirahat',
                             iconColor: doctor.available
                                 ? Colors.greenAccent
-                                : Colors.white54,
+                                : Colors.orangeAccent,
                           ),
                         ],
                       ),

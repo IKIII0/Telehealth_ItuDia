@@ -53,6 +53,7 @@ class _ConsultationListPageState extends State<ConsultationListPage> {
   Future<void> _load() async {
     if (_sessions.isEmpty) setState(() => _loading = true);
     try {
+      await ConsultationRepository.instance.runSessionMaintenance();
       final sessions = await ConsultationRepository.instance.getAllSessions();
       if (!mounted) return;
       setState(() {

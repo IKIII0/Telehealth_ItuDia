@@ -1,5 +1,9 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:Telehealth/core/routing/app_routes.dart';
 import 'package:Telehealth/core/widgets/app_dialogs.dart';
@@ -8,6 +12,10 @@ import 'package:Telehealth/core/widgets/patient_nav_bar.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
 import 'package:Telehealth/data/repositories/auth_repository.dart';
 import 'package:Telehealth/data/repositories/patient_profile_repository.dart';
+import 'package:Telehealth/data/repositories/patient_notification_preferences.dart';
+import 'package:Telehealth/features/profile/presentation/pages/profile_help_page.dart';
+import 'package:Telehealth/features/profile/presentation/pages/profile_password_page.dart';
+import 'package:Telehealth/features/profile/presentation/pages/profile_photo_crop_page.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key, this.showNavBar = false});
@@ -18,7 +26,7 @@ class ProfilePage extends StatefulWidget {
   State<ProfilePage> createState() => _ProfilePageState();
 }
 
-class _ProfilePageState extends State<ProfilePage> {
+class _ProfilePageState extends State<ProfilePage> with WidgetsBindingObserver {
   // ── Info pengguna (dapat diubah lewat dialog edit) ──────────────────────
   String _name = 'ItuDia';
   String _email = 'ItuDia@gmail.com';
@@ -26,11 +34,14 @@ class _ProfilePageState extends State<ProfilePage> {
   DateTime? _birthDate;
   String _gender = '';
   String _address = '';
+  Uint8List? _avatar;
+  bool _savingAvatar = false;
 
   // ── Preferensi ──────────────────────────────────────────────────────────────
-  bool _notifEnabled = true;
-  bool _chatReminder = true;
-  bool _promoEmail = false;
+  final _notifications = PatientNotificationPreferences.instance;
+  bool _notifEnabled = false;
+  bool _chatReminder = false;
+  bool _savingPreferences = false;
 
   @override
   void initState() {
@@ -41,6 +52,134 @@ class _ProfilePageState extends State<ProfilePage> {
       _email = user.email;
     }
     _loadProfile();
+    _loadAvatar();
+    WidgetsBinding.instance.addObserver(this);
+    _loadNotificationPreferences();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_savingPreferences) {
+      _loadNotificationPreferences();
+    }
+  }
+
+  Future<void> _loadNotificationPreferences() async {
+    final uid = AuthRepository.instance.currentUser?.id;
+    if (uid == null || !_notifications.supported) return;
+    try {
+      final allowed = await _notifications.permission();
+      final general = allowed && await _notifications.enabled(uid, chat: false);
+      final chat = allowed && await _notifications.enabled(uid, chat: true);
+      if (!mounted ||
+          _savingPreferences ||
+          AuthRepository.instance.currentUser?.id != uid)
+        return;
+      setState(() {
+        _notifEnabled = general;
+        _chatReminder = chat;
+      });
+    } catch (_) {
+      // Leave the current switches unchanged if device settings cannot be read.
+    }
+  }
+
+  Future<void> _loadAvatar() async {
+    final accountId = AuthRepository.instance.currentUser?.id;
+    try {
+      final avatar = await PatientProfileRepository.instance.loadAvatar();
+      if (!mounted ||
+          _avatar != null ||
+          AuthRepository.instance.currentUser?.id != accountId)
+        return;
+      setState(() => _avatar = avatar);
+    } catch (_) {
+      // The default avatar remains visible if storage is unavailable.
+    }
+  }
+
+  Future<void> _changeAvatar() async {
+    final accountId = AuthRepository.instance.currentUser?.id;
+    if (accountId == null || _savingAvatar) return;
+
+    setState(() => _savingAvatar = true);
+    try {
+      final photo = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 800,
+        maxHeight: 800,
+        imageQuality: 85,
+        requestFullMetadata: false,
+      );
+      if (!mounted || photo == null) return;
+      if (await photo.length() > PatientProfileRepository.maxAvatarBytes) {
+        throw const FormatException('Ukuran foto maksimal 5 MB.');
+      }
+      final original = await photo.readAsBytes();
+      if (!mounted) return;
+      final codec = await ui.instantiateImageCodecWithSize(
+        await ui.ImmutableBuffer.fromUint8List(original),
+        getTargetSize: (width, height) => width >= height
+            ? ui.TargetImageSize(width: width > 800 ? 800 : width)
+            : ui.TargetImageSize(height: height > 800 ? 800 : height),
+      );
+      final ui.Image image;
+      try {
+        image = (await codec.getNextFrame()).image;
+      } finally {
+        codec.dispose();
+      }
+      final Uint8List? bytes;
+      try {
+        if (!mounted || AuthRepository.instance.currentUser?.id != accountId)
+          return;
+        final route = MaterialPageRoute<Uint8List>(
+          builder: (_) => ProfilePhotoCropPage(image: image),
+        );
+        bytes = await Navigator.of(context, rootNavigator: true).push(route);
+        await route.completed;
+      } finally {
+        image.dispose();
+      }
+      if (!mounted || bytes == null) return;
+      await PatientProfileRepository.instance.saveAvatar(
+        bytes,
+        accountId: accountId,
+      );
+      if (!mounted || AuthRepository.instance.currentUser?.id != accountId)
+        return;
+      setState(() => _avatar = bytes);
+      showAppSnack(context, 'Foto profil diperbarui.');
+    } on FormatException catch (error) {
+      if (mounted) showAppSnack(context, error.message, success: false);
+    } on StorageException catch (error) {
+      if (!mounted) return;
+      final message = switch (error.statusCode) {
+        '401' || '403' => 'Akses penyimpanan ditolak. Silakan masuk kembali.',
+        '404' => 'Penyimpanan foto profil belum tersedia.',
+        '413' => 'Ukuran foto maksimal 5 MB.',
+        _ => 'Foto profil gagal disimpan. Coba lagi.',
+      };
+      showAppSnack(context, message, success: false);
+    } on StateError catch (error) {
+      if (mounted) showAppSnack(context, error.message, success: false);
+    } catch (_) {
+      if (mounted) {
+        showAppSnack(
+          context,
+          'Foto profil gagal disimpan. Coba lagi.',
+          success: false,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingAvatar = false);
+    }
   }
 
   Future<void> _loadProfile() async {
@@ -137,32 +276,44 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
       child: Column(
         children: [
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.white,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.2),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-            ),
-            child: CircleAvatar(
-              radius: 52,
-              backgroundColor: scheme.primaryContainer,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Image.asset(
-                  RoleBadge.patientIcon,
-                  filterQuality: FilterQuality.high,
+          Stack(
+            alignment: AlignmentDirectional.bottomEnd,
+            children: [
+              CircleAvatar(
+                radius: 52,
+                backgroundColor: scheme.primaryContainer,
+                foregroundImage: _avatar == null ? null : MemoryImage(_avatar!),
+                onForegroundImageError: _avatar == null ? null : (_, _) {},
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Image.asset(
+                    RoleBadge.patientIcon,
+                    filterQuality: FilterQuality.high,
+                  ),
                 ),
               ),
-            ),
+              IconButton.filledTonal(
+                tooltip: _savingAvatar ? 'Menyimpan foto' : 'Ganti foto profil',
+                onPressed:
+                    _savingAvatar || AuthRepository.instance.currentUser == null
+                    ? null
+                    : _changeAvatar,
+                style: IconButton.styleFrom(
+                  backgroundColor: scheme.surface,
+                  disabledBackgroundColor: scheme.surface,
+                  foregroundColor: scheme.primary,
+                  side: BorderSide(color: scheme.outlineVariant),
+                ),
+                icon: _savingAvatar
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.photo_camera_outlined, size: 18),
+              ),
+            ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
           Text(
             _name,
             textAlign: TextAlign.center,
@@ -347,36 +498,26 @@ class _ProfilePageState extends State<ProfilePage> {
               color: scheme.primary,
             ),
             title: const Text('Notifikasi'),
-            subtitle: const Text('Terima pengingat jadwal & obat'),
-            value: _notifEnabled,
-            onChanged: (v) => _updatePreference(
-              () => _notifEnabled = v,
-              'Preferensi notifikasi disimpan',
+            subtitle: Text(
+              _notificationSubtitle('Pembaruan pasien saat aplikasi aktif'),
             ),
+            value: _notifEnabled,
+            onChanged: _canChangeNotifications
+                ? (value) => _updateNotification(value, chat: false)
+                : null,
           ),
           const Divider(height: 1, indent: 20, endIndent: 20),
           SwitchListTile(
             contentPadding: tilePadding,
             secondary: Icon(Icons.chat_outlined, color: scheme.primary),
             title: const Text('Pengingat Chat Dokter'),
-            subtitle: const Text('Ingatkan saya saat dokter membalas'),
+            subtitle: Text(
+              _notificationSubtitle('Balasan dokter saat aplikasi aktif'),
+            ),
             value: _chatReminder,
-            onChanged: (v) => _updatePreference(
-              () => _chatReminder = v,
-              'Preferensi pengingat chat disimpan',
-            ),
-          ),
-          const Divider(height: 1, indent: 20, endIndent: 20),
-          SwitchListTile(
-            contentPadding: tilePadding,
-            secondary: Icon(Icons.mail_outline, color: scheme.primary),
-            title: const Text('Email Promosi'),
-            subtitle: const Text('Kirim info & penawaran kesehatan'),
-            value: _promoEmail,
-            onChanged: (v) => _updatePreference(
-              () => _promoEmail = v,
-              'Preferensi email promosi disimpan',
-            ),
+            onChanged: _canChangeNotifications
+                ? (value) => _updateNotification(value, chat: true)
+                : null,
           ),
         ],
       ),
@@ -403,21 +544,15 @@ class _ProfilePageState extends State<ProfilePage> {
             scheme,
             Icons.lock_outline,
             'Ganti Password',
-            onTap: () => showAppSnack(
-              context,
-              'Fitur ganti password akan segera hadir',
-              success: false,
-            ),
+            onTap: _openChangePassword,
           ),
           _divider(),
           _menuItem(
             scheme,
             Icons.help_outline,
             'Bantuan',
-            onTap: () => showAppSnack(
-              context,
-              'Fitur bantuan akan segera hadir',
-              success: false,
+            onTap: () => Navigator.of(context, rootNavigator: true).push<void>(
+              MaterialPageRoute(builder: (_) => const ProfileHelpPage()),
             ),
           ),
           _divider(),
@@ -428,8 +563,13 @@ class _ProfilePageState extends State<ProfilePage> {
             onTap: () => showAboutDialog(
               context: context,
               applicationName: 'Telehealth App',
-              applicationVersion: '1.0.0',
-              applicationLegalese: '© 2026 Telehealth App',
+              applicationVersion: '0.1.0',
+              children: const [
+                Text(
+                  'Telehealth membantu pasien berkonsultasi dengan dokter, '
+                  'melihat catatan medis, dan mengatur pengingat obat.',
+                ),
+              ],
             ),
           ),
           _divider(),
@@ -470,9 +610,56 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget _divider() => const Divider(height: 1, indent: 20, endIndent: 20);
 
   // ── Actions ─────────────────────────────────────────────────────────────────
-  void _updatePreference(VoidCallback apply, String message) {
-    setState(apply);
-    showAppSnack(context, message);
+  bool get _canChangeNotifications =>
+      !_savingPreferences &&
+      _notifications.supported &&
+      AuthRepository.instance.currentUser != null;
+
+  String _notificationSubtitle(String description) =>
+      _notifications.supported ? description : 'Tersedia di Android dan iOS';
+
+  Future<void> _updateNotification(bool enabled, {required bool chat}) async {
+    final uid = AuthRepository.instance.currentUser?.id;
+    if (uid == null || !_canChangeNotifications) return;
+    setState(() => _savingPreferences = true);
+    try {
+      if (enabled && !await _notifications.permission(request: true)) {
+        if (mounted) {
+          showAppSnack(
+            context,
+            'Izinkan notifikasi Telehealth di pengaturan perangkat.',
+            success: false,
+          );
+        }
+        return;
+      }
+      if (!mounted || AuthRepository.instance.currentUser?.id != uid) return;
+      await _notifications.save(uid, chat: chat, enabled: enabled);
+    } catch (_) {
+      if (mounted)
+        showAppSnack(
+          context,
+          'Preferensi notifikasi gagal disimpan.',
+          success: false,
+        );
+    } finally {
+      if (mounted) {
+        setState(() => _savingPreferences = false);
+        await _loadNotificationPreferences();
+      }
+    }
+  }
+
+  Future<void> _openChangePassword() async {
+    final accountId = AuthRepository.instance.currentUser?.id;
+    final changed = await Navigator.of(context, rootNavigator: true).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ProfilePasswordPage(accountId: accountId),
+      ),
+    );
+    if (mounted && changed == true) {
+      showAppSnack(context, 'Password berhasil diganti.');
+    }
   }
 
   Future<void> _openEditProfile() async {
@@ -498,9 +685,28 @@ class _ProfilePageState extends State<ProfilePage> {
         gender: result.gender,
         address: result.address,
       );
+    } on StateError catch (error) {
+      if (!mounted) return;
+      showAppSnack(context, error.message, success: false);
+      return;
+    } on PostgrestException catch (error) {
+      if (!mounted) return;
+      final message = switch (error.code) {
+        '42501' ||
+        'PGRST301' ||
+        'PGRST303' => 'Akses ditolak. Silakan masuk kembali.',
+        '23514' || '22007' => 'Periksa kembali data yang kamu masukkan.',
+        _ => 'Data profil gagal disimpan. Coba lagi.',
+      };
+      showAppSnack(context, message, success: false);
+      return;
     } catch (_) {
       if (!mounted) return;
-      showAppSnack(context, 'Gagal menyimpan profil', success: false);
+      showAppSnack(
+        context,
+        'Data profil gagal disimpan. Coba lagi.',
+        success: false,
+      );
       return;
     }
 

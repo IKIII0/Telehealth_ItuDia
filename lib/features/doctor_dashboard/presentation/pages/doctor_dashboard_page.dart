@@ -3,13 +3,17 @@ import 'package:go_router/go_router.dart';
 
 import 'package:Telehealth/core/routing/app_routes.dart';
 import 'package:Telehealth/core/widgets/app_dialogs.dart';
+import 'package:Telehealth/core/widgets/doctor_avatar_image.dart';
 import 'package:Telehealth/core/widgets/app_icon.dart';
 import 'package:Telehealth/core/widgets/role_badge.dart';
 import 'package:Telehealth/core/widgets/doctor_nav_bar.dart';
+import 'package:Telehealth/core/widgets/doctor_notification_bell.dart';
 import 'package:Telehealth/data/models/consultation_session.dart';
 import 'package:Telehealth/data/models/doctor_profile.dart';
 import 'package:Telehealth/data/repositories/auth_repository.dart';
 import 'package:Telehealth/data/repositories/consultation_repository.dart';
+import 'package:Telehealth/data/repositories/doctor_profile_repository.dart';
+import 'package:Telehealth/data/repositories/review_repository.dart';
 
 /// Model dummy permintaan konsultasi dari pasien.
 class _ConsultationRequest {
@@ -59,6 +63,19 @@ class _DoctorAppointment {
   final bool isActiveNow;
 }
 
+/// Profil dokter kosong sebagai fallback saat data belum tersedia.
+const DoctorProfile _emptyDoctorProfile = DoctorProfile(
+  doctorId: '',
+  specialization: '',
+  strNumber: '',
+  hospital: '',
+  experienceYears: 0,
+  bio: '',
+  practiceSchedule: {},
+  phone: '',
+  verified: false,
+);
+
 /// Halaman utama (dashboard) untuk dokter.
 ///
 /// Menyajikan jadwal kerja dokter, statistik praktik, antrean pasien yang
@@ -89,20 +106,118 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
   int _queueFilled = 8;
   int _dailyQuota = 12;
 
+  /// Nama akun dari tabel `profiles` (hasil edit profil dokter).
+  String? _profileName;
+
+  /// Profil dokter dari database (spesialisasi, RS, jadwal praktik).
+  DoctorProfile? _accountProfile;
+
+  /// Rata-rata rating & jumlah ulasan nyata dari pasien.
+  double? _ratingAverage;
+  int _ratingCount = 0;
+
+  String get _ratingText =>
+      _ratingAverage == null ? '—' : _ratingAverage!.toStringAsFixed(1);
+
   @override
   void initState() {
     super.initState();
+    AuthRepository.instance.addListener(_onAuthChanged);
     _loadDashboard();
+  }
+
+  /// Muat ulang data saat profil dokter diperbarui dari halaman lain.
+  void _onAuthChanged() {
+    if (!mounted) return;
+    _loadDashboard();
+  }
+
+  /// Ubah status praktik (Aktif / Istirahat) dan simpan ke database agar
+  /// terlihat oleh pasien.
+  Future<void> _toggleAvailability() async {
+    final next = !_isOnline;
+    setState(() => _isOnline = next);
+    showAppSnack(
+      context,
+      next
+          ? 'Status Anda sekarang: Aktif. Pasien dapat melihat Anda siap melayani.'
+          : 'Status Anda sekarang: Istirahat. Pasien melihat Anda sedang beristirahat.',
+    );
+    try {
+      await DoctorProfileRepository.instance.setAvailability(next);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isOnline = !next);
+      showAppSnack(context, 'Gagal memperbarui status praktik', success: false);
+    }
+  }
+
+  @override
+  void dispose() {
+    AuthRepository.instance.removeListener(_onAuthChanged);
+    super.dispose();
   }
 
   Future<void> _loadDashboard() async {
     try {
+      // Tutup sesi yang melewati batas waktu & kirim pengingat sebelum memuat.
+      await _repo.runSessionMaintenance();
       final data = await _repo.getDashboardData();
+      String? profileName;
+      DoctorProfile? accountProfile;
+      double? ratingAverage;
+      var ratingCount = 0;
+      bool? acceptingConsultations;
+      try {
+        final account = await DoctorProfileRepository.instance.loadAccount();
+        profileName = (account?.name.trim().isEmpty ?? true)
+            ? null
+            : account!.name.trim();
+        if (account != null) {
+          acceptingConsultations = account.settings.acceptingConsultations;
+          accountProfile = DoctorProfile(
+            doctorId: account.directoryDoctorId,
+            specialization: account.specialization,
+            strNumber: account.strNumber,
+            hospital: account.hospital,
+            experienceYears: account.experienceYears,
+            bio: account.bio,
+            practiceSchedule: account.practiceSchedule,
+            phone: account.phone,
+            verified: account.verified,
+          );
+          final uid = AuthRepository.instance.currentUser?.id ?? '';
+          final directoryId = account.directoryDoctorId.isNotEmpty
+              ? account.directoryDoctorId
+              : (uid.isNotEmpty ? 'acc_$uid' : '');
+          if (directoryId.isNotEmpty) {
+            try {
+              final reviews = await ReviewRepository.instance.fetchForDoctor(
+                directoryId,
+              );
+              if (reviews.isNotEmpty) {
+                final total = reviews.fold<int>(0, (s, r) => s + r.rating);
+                ratingAverage = total / reviews.length;
+                ratingCount = reviews.length;
+              }
+            } catch (_) {
+              // Rating opsional; dashboard tetap tampil tanpa nilai.
+            }
+          }
+        }
+      } catch (_) {
+        // Nama & profil dari sesi lokal tetap dipakai bila gagal.
+      }
       if (!mounted) return;
       setState(() {
         _completedTotal = data.completedTotal;
         _queueFilled = data.queueFilled;
         _dailyQuota = data.dailyQuota;
+        _profileName = profileName;
+        _accountProfile = accountProfile;
+        _ratingAverage = ratingAverage;
+        _ratingCount = ratingCount;
+        _isOnline = acceptingConsultations ?? _isOnline;
         _requests = data.isRemote
             ? data.requests.map(_requestFromSession).toList()
             : _demoRequests();
@@ -289,7 +404,8 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final user = AuthRepository.instance.currentUser;
-    final profile = user?.doctorProfile ?? DoctorProfile.simulatedDefault();
+    final profile =
+        _accountProfile ?? user?.doctorProfile ?? _emptyDoctorProfile;
 
     final pendingRequests = _requests
         .where((r) => r.status == _RequestStatus.pending)
@@ -311,7 +427,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
               style: TextStyle(fontSize: 12, color: Colors.white70),
             ),
             Text(
-              user?.name ?? 'dr. Rifki Al Sauqy, Sp.JP',
+              _profileName ?? user?.name ?? 'Dokter',
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               overflow: TextOverflow.ellipsis,
             ),
@@ -328,13 +444,7 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
               borderRadius: BorderRadius.circular(20),
             ),
             child: InkWell(
-              onTap: () {
-                setState(() => _isOnline = !_isOnline);
-                showAppSnack(
-                  context,
-                  _isOnline ? 'Status: Aktif' : 'Status: Istirahat',
-                );
-              },
+              onTap: _toggleAvailability,
               borderRadius: BorderRadius.circular(20),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -362,13 +472,8 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
               ),
             ),
           ),
-          IconButton(
-            tooltip: 'Notifikasi',
-            icon: const Icon(Icons.notifications_outlined),
-            onPressed: () => showAppSnack(
-              context,
-              '${pendingRequests.length} permintaan konsultasi baru',
-            ),
+          DoctorNotificationBell(
+            onTap: () => context.pushNamed(AppRoutes.doctorNotificationsName),
           ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
@@ -377,7 +482,10 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
               child: CircleAvatar(
                 radius: 17,
                 backgroundColor: Colors.white,
-                child: AppIcon('Dokter', size: 26, fallback: Icons.person),
+                child: DoctorAvatarImage(
+                  userId: AuthRepository.instance.currentUser?.id ?? '',
+                  size: 26,
+                ),
               ),
             ),
           ),
@@ -396,7 +504,11 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // ── 1. Banner Dokter & Ringkasan Statistik ────────────────────
-              _buildDoctorHeaderCard(scheme, user?.name, profile),
+              _buildDoctorHeaderCard(
+                scheme,
+                _profileName ?? user?.name,
+                profile,
+              ),
               const SizedBox(height: 16),
 
               // ── 2. Jadwal Kerja Dokter ────────────────────────────────────
@@ -432,6 +544,14 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
         ),
       ),
     );
+  }
+
+  String _profileSubtitle(DoctorProfile profile) {
+    final parts = [
+      profile.specialization.trim(),
+      profile.hospital.trim(),
+    ].where((p) => p.isNotEmpty).toList();
+    return parts.isEmpty ? 'Info profil belum dilengkapi' : parts.join(' • ');
   }
 
   // ── Header Banner Dokter & Ringkasan Statistik ──────────────────────────────
@@ -470,10 +590,10 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
         children: [
           Row(
             children: [
-              const AppIcon(
-                'Dokter',
+              DoctorAvatarImage(
+                userId: AuthRepository.instance.currentUser?.id ?? '',
                 size: 44,
-                fallback: Icons.medical_services_rounded,
+                fallbackIcon: Icons.medical_services_rounded,
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -481,16 +601,17 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      name ?? 'dr. Rifki Al Sauqy, Sp.JP',
+                      name ?? 'Dokter',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 17,
                         fontWeight: FontWeight.bold,
                       ),
+                      overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${profile.specialization} • ${profile.hospital}',
+                      _profileSubtitle(profile),
                       style: const TextStyle(
                         color: Colors.white70,
                         fontSize: 12,
@@ -516,7 +637,11 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
               _buildStatDivider(),
               _buildStatCol('Selesai', '$_completedTotal', iconFile: 'finish'),
               _buildStatDivider(),
-              _buildStatCol('Rating', '4.9', iconFile: 'rating'),
+              _buildStatCol(
+                _ratingCount > 0 ? 'Rating ($_ratingCount)' : 'Rating',
+                _ratingText,
+                iconFile: 'rating',
+              ),
             ],
           ),
         ],
@@ -649,9 +774,30 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
   }
 
   // ── Jadwal Kerja Dokter ─────────────────────────────────────────────────────
+
+  /// Kunci jadwal yang berlaku untuk hari ini.
+  String _todayScheduleKey() {
+    final weekday = DateTime.now().weekday;
+    if (weekday <= 5) return 'Senin - Jumat';
+    if (weekday == 6) return 'Sabtu';
+    return 'Minggu';
+  }
+
+  /// Label jadwal praktik hari ini ("HH:MM - HH:MM", "Libur hari ini",
+  /// atau kosong bila belum diatur).
+  String _todayScheduleLabel(DoctorProfile profile) {
+    final raw = (profile.practiceSchedule[_todayScheduleKey()] ?? '').trim();
+    if (raw.isEmpty) return '';
+    final lower = raw.toLowerCase();
+    if (lower.contains('libur') || lower.contains('on call')) {
+      return 'Libur hari ini';
+    }
+    return raw;
+  }
+
   Widget _buildWorkScheduleCard(ColorScheme scheme, DoctorProfile profile) {
-    final scheduleToday =
-        profile.practiceSchedule['Senin - Jumat'] ?? '09:00 - 15:00';
+    final scheduleToday = _todayScheduleLabel(profile);
+    final isOff = scheduleToday.contains('Libur');
     final filled = _queueFilled;
     final quota = _dailyQuota > 0 ? _dailyQuota : 12;
 
@@ -676,7 +822,9 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '$scheduleToday WIB',
+                      scheduleToday.isEmpty
+                          ? 'Jadwal belum diatur'
+                          : (isOff ? scheduleToday : '$scheduleToday WIB'),
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
@@ -691,13 +839,15 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.green.withValues(alpha: 0.12),
+                  color: (_isOnline ? Colors.green : Colors.orange).withValues(
+                    alpha: 0.12,
+                  ),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Text(
-                  'Bertugas',
+                child: Text(
+                  _isOnline ? 'Bertugas' : 'Istirahat',
                   style: TextStyle(
-                    color: Colors.green,
+                    color: _isOnline ? Colors.green : Colors.orange.shade800,
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
                   ),
@@ -712,7 +862,9 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  profile.hospital,
+                  profile.hospital.trim().isEmpty
+                      ? 'Rumah sakit belum diisi'
+                      : profile.hospital,
                   style: const TextStyle(fontSize: 13, color: Colors.black87),
                 ),
               ),
@@ -799,6 +951,11 @@ class _DoctorDashboardPageState extends State<DoctorDashboardPage> {
               ],
             ),
             const Divider(),
+            if (profile.practiceSchedule.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Text('Jadwal praktik belum diatur.'),
+              ),
             ...profile.practiceSchedule.entries.map(
               (e) => Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
